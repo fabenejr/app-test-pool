@@ -31,6 +31,10 @@
   },
   "exports": "./src/client.js",
   "files": [
+    "bin",
     "src"
-  ]
+  ],
+  "bin": {
+    "app-test-pool": "./bin/run.js"
+  }
 }

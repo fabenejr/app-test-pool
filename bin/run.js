@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+import { startCoordinator } from '../src/coordinator.js'
+
+async function main(args) {
+  const separator = args.indexOf('--')
+  const { values } = parseArgs({
+    args: separator < 0 ? args : args.slice(0, separator),
+    options: { profile: { type: 'string' }, workers: { type: 'string', default: '1' }, help: { type: 'boolean' } },
+  })
+  const usage = 'Usage: app-test-pool --profile ./profile.js [--workers 2] -- [tap arguments]'
+  if (values.help) { console.log(usage); return 0 }
+  const size = Number(values.workers)
+  if (!values.profile || !Number.isSafeInteger(size) || size < 1) throw new Error(usage)
+  const require = createRequire(import.meta.url)
+  const tapManifest = require.resolve('tap/package.json', { paths: [process.cwd(), import.meta.dirname] })
+  const tapCLI = resolve(dirname(tapManifest), require(tapManifest).bin.tap)
+  const pool = await startCoordinator(pathToFileURL(resolve(values.profile)).href, size)
+  const runner = spawn(process.execPath, [tapCLI, ...(separator < 0 ? [] : args.slice(separator + 1))], {
+    stdio: 'inherit', env: { ...process.env, ...pool.env },
+  })
+  const interrupt = () => runner.kill('SIGINT')
+  const terminate = () => runner.kill('SIGTERM')
+  process.once('SIGINT', interrupt)
+  process.once('SIGTERM', terminate)
+  try {
+    const [code, signal] = await once(runner, 'close')
+    return code ?? (signal === 'SIGINT' ? 130 : 1)
+  } finally {
+    await pool.close()
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', terminate)
+  }
+}
+
+main(process.argv.slice(2)).then(code => { process.exitCode = code }).catch(error => {
+  console.error(error.message)
+  process.exitCode = 1
+})

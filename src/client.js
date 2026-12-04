@@ -1,0 +1,43 @@
+import { connect } from 'node:net'
+import { once } from 'node:events'
+import { messages, receive, send } from './protocol.js'
+
+export function defineAppProfile(profile) {
+  for (const hook of ['start', 'reset', 'stop']) {
+    if (typeof profile?.[hook] !== 'function') throw new TypeError('Missing profile hook: ' + hook)
+  }
+  return profile
+}
+
+export async function withApp(caseName, run) {
+  const port = Number(process.env.APP_TEST_POOL_PORT)
+  const token = process.env.APP_TEST_POOL_TOKEN
+  if (!port || !token) throw new Error('Run the suite with app-test-pool')
+  const socket = connect(port, '127.0.0.1')
+  try {
+    await once(socket, 'connect')
+    const stream = messages(socket)
+    send(socket, { token, caseName })
+    const { url, workerId } = await receive(stream)
+    let result
+    let callbackFailed = false
+    let callbackError
+    try {
+      result = await run({ url, workerId })
+    } catch (error) {
+      callbackFailed = true
+      callbackError = error
+    }
+    try {
+      send(socket, { release: true })
+      await receive(stream)
+    } catch (error) {
+      if (callbackFailed) throw new AggregateError([callbackError, error], 'Test and cleanup failed')
+      throw error
+    }
+    if (callbackFailed) throw callbackError
+    return result
+  } finally {
+    socket.destroy()
+  }
+}

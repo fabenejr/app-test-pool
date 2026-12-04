@@ -1,0 +1,69 @@
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { randomBytes } from 'node:crypto'
+import { Pool } from './pool.js'
+import { messages, receive, send } from './protocol.js'
+
+export async function startCoordinator(profileURL, size) {
+  const pool = new Pool(profileURL, size)
+  const token = randomBytes(32).toString('hex')
+  const sessions = new Set()
+  const sockets = new Set()
+
+  async function serve(socket) {
+    const controller = new AbortController()
+    const cancel = () => controller.abort(new Error('Test disconnected'))
+    socket.once('close', cancel)
+    socket.once('end', cancel)
+    socket.on('error', cancel)
+    const stream = messages(socket)
+    let slot
+    try {
+      socket.setTimeout(5000, () => socket.destroy())
+      const hello = await receive(stream)
+      if (hello.token !== token) throw new Error('Invalid session')
+      if (typeof hello.caseName !== 'string' || hello.caseName.length > 1024) {
+        throw new Error('Invalid test case name')
+      }
+      socket.setTimeout(0)
+      slot = await pool.acquire(controller.signal)
+      controller.signal.throwIfAborted()
+      const app = await pool.prepare(slot, hello.caseName)
+      controller.signal.throwIfAborted()
+      send(socket, app)
+      const request = await receive(stream)
+      if (request.release !== true) throw new Error('Expected release')
+      await slot.worker.command('reset', hello.caseName)
+      send(socket, { ok: true })
+    } catch (error) {
+      if (slot?.worker) {
+        await slot.worker.discard()
+        slot.worker = null
+      }
+      if (!socket.destroyed && socket.writable) send(socket, { error: error.message })
+    } finally {
+      if (slot) pool.release(slot)
+      socket.end()
+    }
+  }
+
+  const server = createServer(socket => {
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+    const session = serve(socket)
+    sessions.add(session)
+    session.finally(() => sessions.delete(session))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return {
+    env: { APP_TEST_POOL_PORT: String(server.address().port), APP_TEST_POOL_TOKEN: token },
+    async close() {
+      const closed = new Promise(resolve => server.close(resolve))
+      for (const socket of sockets) socket.destroy()
+      await Promise.allSettled(sessions)
+      await pool.close()
+      await closed
+    },
+  }
+}

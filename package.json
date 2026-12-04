@@ -11,10 +11,21 @@
     "url": "https://github.com/fabenejr/app-test-pool/issues"
   },
   "homepage": "https://github.com/fabenejr/app-test-pool#readme",
+  "files": [
+    "bin",
+    "src"
+  ],
   "type": "module",
   "description": "Warm HTTP applications for node-tap integration tests",
   "engines": {
     "node": ">=22.12.0"
+  },
+  "exports": "./src/client.js",
+  "bin": {
+    "app-test-pool": "./bin/run.js"
+  },
+  "scripts": {
+    "test": "node --test test/acceptance.test.js"
   },
   "peerDependencies": {
     "tap": "^21.8.1"
@@ -28,13 +39,5 @@
     "tar@<8.0.2": "8.1.2",
     "glob@<14.0.6": "14.0.7",
     "minimatch@<11.0.8": "11.0.10"
-  },
-  "exports": "./src/client.js",
-  "files": [
-    "bin",
-    "src"
-  ],
-  "bin": {
-    "app-test-pool": "./bin/run.js"
   }
 }

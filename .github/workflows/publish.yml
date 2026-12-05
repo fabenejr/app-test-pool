@@ -1,6 +1,6 @@
 name: Publish to npm
 
-# Used after the first release, once npm trusted publishing is set up for this workflow.
+# Stages the release through npm trusted publishing. A maintainer approves it with 2FA on npm before it goes public.
 on:
   release:
     types: [published]
@@ -26,7 +26,7 @@ jobs:
           package-manager-cache: false
       - run: npx --yes --package npm@11.19.1 -- npm ci
       - run: npm test
-      - name: Publish with provenance
+      - name: Stage with provenance
         run: |
           # npm shows the README of "latest", so pre-releases take that tag until a stable version exists.
           tag=latest
@@ -37,4 +37,4 @@ jobs:
                 tag=alpha
               fi ;;
           esac
-          npx --yes --package npm@11.19.1 -- npm publish --access public --provenance --tag "$tag"
+          npx --yes --package npm@11.19.1 -- npm stage publish --access public --provenance --tag "$tag"

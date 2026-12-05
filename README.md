@@ -12,6 +12,8 @@
   <a href="https://nodejs.org/"><img alt="Supported Node.js version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Frunwarm%2Fmain%2Fpackage.json&amp;query=%24.engines.node&amp;label=Node.js&amp;logo=nodedotjs&amp;logoColor=white&amp;color=339933"></a>
   <a href="https://tapjs.org/"><img alt="node-tap version used in tests" src="https://img.shields.io/github/package-json/dependency-version/fabenejr/runwarm/dev/tap?label=node-tap"></a>
   <a href="examples/fastify/profile.js"><img alt="Fastify version used in the example" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Frunwarm%2Fmain%2Fpackage-lock.json&amp;query=%24%5B%27packages%27%5D%5B%27node_modules%2Ffastify%27%5D%5B%27version%27%5D&amp;label=Fastify%20example&amp;logo=fastify&amp;logoColor=white&amp;color=222222"></a>
+  <a href="examples/express/profile.js"><img alt="Express version used in the example" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Frunwarm%2Fmain%2Fpackage-lock.json&amp;query=%24%5B%27packages%27%5D%5B%27node_modules%2Fexpress%27%5D%5B%27version%27%5D&amp;label=Express%20example&amp;logo=express&amp;logoColor=white&amp;color=222222"></a>
+  <a href="examples/nestjs/profile.js"><img alt="NestJS version used in the example" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Frunwarm%2Fmain%2Fpackage-lock.json&amp;query=%24%5B%27packages%27%5D%5B%27node_modules%2F%40nestjs%2Fcore%27%5D%5B%27version%27%5D&amp;label=NestJS%20example&amp;logo=nestjs&amp;logoColor=white&amp;color=E0234E"></a>
   <a href="examples/https/profile.js"><img alt="selfsigned version used for TLS test certificates" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Frunwarm%2Fmain%2Fpackage-lock.json&amp;query=%24%5B%27packages%27%5D%5B%27node_modules%2Fselfsigned%27%5D%5B%27version%27%5D&amp;label=selfsigned&amp;color=64748b"></a>
 </p>
 
@@ -19,13 +21,31 @@
   <img alt="Two separate test files share a running application worker. The worker's application state resets between uses." src="docs/assets/warm-worker-pool.webp" width="800">
 </p>
 
-When integration tests start the same app in every file, they repeat the work of loading routes, opening connections and preparing dependencies. **RunWarm starts a bounded set of Node.js application workers and lends one to each test case.** The application profile restores clean state between cases while the worker stays running. node-tap still runs each test file in its own process and reports its assertions and snapshots.
+When integration tests start the same app in every file, they repeat the work of loading routes, opening connections and preparing dependencies. RunWarm keeps a bounded set of applications running and resets their state between test cases. It works with any Node.js HTTP or HTTPS application, with ready-made examples for NestJS, Fastify and Express.
 
-| <a href="https://nodejs.org/"><img src="https://nodejs.org/static/logos/nodejsHex.svg" alt="Node.js" width="46"></a> | <a href="https://tapjs.org/"><img src="https://tapjs.org/static/small-logo.png" alt="node-tap" width="60"></a> | <a href="https://fastify.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fastify/graphics/404681d6b4c357bdfff529a389593011ed40532c/fastify-white-landscape.svg"><img src="https://raw.githubusercontent.com/fastify/graphics/404681d6b4c357bdfff529a389593011ed40532c/fastify-landscape.svg" alt="Fastify" width="150"></picture></a> |
-| :---: | :---: | :---: |
-| **Node.js**<br>Runs the pool and application workers. | **node-tap**<br>Runs test files and reports results. | **Fastify**<br>Powers the Quick start example. |
+| <a href="https://nodejs.org/"><img src="https://nodejs.org/static/logos/nodejsHex.svg" alt="Node.js" width="52"></a> | <a href="https://tapjs.org/"><img src="https://tapjs.org/static/small-logo.png" alt="node-tap" width="62"></a> | <a href="examples/nestjs/profile.js"><img src="https://cdn.simpleicons.org/nestjs" alt="NestJS" width="52"></a> | <a href="examples/fastify/profile.js"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cdn.simpleicons.org/fastify/ffffff"><img src="https://cdn.simpleicons.org/fastify/000000" alt="Fastify" width="52"></picture></a> | <a href="examples/express/profile.js"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cdn.simpleicons.org/express/ffffff"><img src="https://cdn.simpleicons.org/express/000000" alt="Express" width="52"></picture></a> |
+| :---: | :---: | :---: | :---: | :---: |
+| **Node.js** | **node-tap** | **NestJS** | **Fastify** | **Express** |
 
-Any Node.js HTTP or HTTPS application can use the same lifecycle hooks. See [Quick start](#quick-start) or [Define an application profile](#define-an-application-profile).
+## Two levels of reuse
+
+| Mode | What stays warm | Trade-offs |
+| --- | --- | --- |
+| [**Application pool**](#quick-start) (default) | The application | Coverage and `--changed` do not yet follow the application process. node-tap still runs each file in its own process with its own snapshots |
+| [**Suite workers**](#experimental-suite-workers) (`--suite-workers`, experimental) | The application and the test process | Also gives up per-file process isolation, TAP CLI discovery, existing snapshot keys, coverage and `--changed` |
+
+### 1,000 test files
+
+![Bar chart for 1,000 test files. Against a new application per case, the application pool cuts wall time from 685 to 495 seconds and CPU time from 2,280 to 1,618 seconds with similar peak memory. Against the application pool, suite workers cut wall time from 410 to 5.3 seconds, CPU time from 1,352 to 18 seconds and peak memory from 2,045 to 975 MiB.](docs/assets/benchmark-1000-files.png)
+
+| Comparison | Wall time | CPU time | Peak memory (PSS) |
+| --- | --- | --- | --- |
+| New app per case → application pool | 685 → 495 s (**−28%**) | 2,280 → 1,618 s (**−29%**) | 1,973 → 1,979 MiB (about the same) |
+| Application pool → suite workers | 410 → 5.3 s (**−99%**) | 1,352 → 18 s (**−99%**) | 2,045 → 975 MiB (**−52%**) |
+
+The pool saves application startups: 8 instead of 1,000. node-tap still launches 1,000 test processes, and that is where most of the remaining cost is. Suite workers run the same files in 8 processes.
+
+Read these figures with their limits. Each row is one round from its own GitHub Actions run, so the pool's timings differ between rows and the two percentages should not be multiplied. The cases are very small and use an in-memory store, which makes process and module startup dominate. Suites that spend their time in a database, queue or external service will save much less. [Method and full results](#benchmarks)
 
 ## Quick start
 
@@ -45,6 +65,8 @@ node bin/run.js --profile examples/fastify/profile.js --workers 1 -- --jobs=2 --
 ```
 
 `--workers` limits the number of running applications. Arguments after `--` go to node-tap, where `--jobs` limits concurrent test files. This example uses one application worker for two concurrent files. Each file creates the first order in an empty store and checks its own snapshot.
+
+The same command works with `examples/nestjs/profile.js` and `examples/express/profile.js`. RunWarm is not published to npm yet, so run it from a clone for now.
 
 ## Write a test
 
@@ -78,7 +100,7 @@ Each worker gets a fresh UUID. A profile can use it to isolate database schemas 
 
 The HTTPS example reads PEM files from `EXAMPLE_TLS_CERT` and `EXAMPLE_TLS_KEY`. Its acceptance test generates a temporary certificate and configures trust in the child processes with `NODE_EXTRA_CA_CERTS`.
 
-## How the pool works
+### How the pool works
 
 ```mermaid
 flowchart LR
@@ -93,7 +115,7 @@ flowchart LR
 
 The coordinator starts workers on demand and queues callers in arrival order when all workers are busy. Each reservation uses a dedicated, authenticated control connection. Test requests go directly to the application. If preparation or reset fails, or the client disconnects during a reservation, the coordinator discards the affected worker. Lifecycle commands time out after 30 seconds.
 
-### Experimental suite workers
+## Experimental suite workers
 
 Pass `--suite-workers` to reuse both the application and the Node.js process that runs each suite. A shared queue assigns the next file whenever a worker finishes. Each worker runs files sequentially and starts its application on the first reservation. The same application profile and reset hooks apply. A failed bootstrap, preparation or reset, a crash or a suite timeout fails the affected suite and retires its worker before queued files are assigned to a replacement.
 
@@ -117,15 +139,54 @@ node bin/run.js --suite-workers --profile examples/fastify/profile.js --workers 
 
 Pass explicit JavaScript suite paths after `--`. The mode emits TAP grouped by worker. Snapshots use `tap-snapshots/workers/` with a file-specific key. Set `TAP_SNAPSHOT=1` to write them. Globals and imported module state persist for the whole worker lifetime, so scope test doubles and reset shared state explicitly. Use the regular runner for suites that rely on TAP CLI discovery, per-file process isolation, existing per-file snapshot keys, coverage or `--changed`. Use `--suite-timeout-ms` to adjust the limit for each suite.
 
-## Status and roadmap
+## Benchmarks
 
-The acceptance suite launches the node-tap CLI and checks worker PIDs, clean state between files, concurrent reservations, failed resets and client disconnections. Coverage for the external application process and dependency tracking for `tap --changed` are still open work.
+### Application pool with 10, 100 and 1,000 files
 
-- Benchmark per-case, per-file and pooled startup on a real CI suite. Measure total runtime, bootstrap count, queue wait, reset time and peak memory.
-- Exercise a database-backed profile with background jobs, including recovery after a worker exits abruptly.
-- Integrate application coverage and changed-file tracking. Evaluate multiple profiles per run and in-process access against concrete test suites.
+The stress suite puts one NestJS case in each TAP file. The cold baseline starts a fresh application for every case. RunWarm reuses a pool of up to eight application workers. In both modes, node-tap still launches one test process per file and runs up to eight files concurrently. Each workload measures both modes on the same GitHub Actions runner without a simulated startup delay.
 
-## Benchmark
+![Wall time, CPU time and sampled peak memory for 10, 100 and 1,000 TAP files. RunWarm uses less wall and CPU time at all three sizes, and the absolute saving grows with the suite. Peak memory stays close across the two modes.](docs/assets/benchmark-stress.png)
+
+Each cell shows **new app per case / RunWarm pool**.
+
+| Test files | Rounds | App starts | Wall time | CPU time | Peak memory (PSS) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 3 | 10 / 7 | 7.32 / 6.83 s | 22.35 / 20.16 s | 1,889 / 1,819 MiB |
+| 100 | 3 | 100 / 8 | 49.54 / 37.36 s | 172.03 / 127.13 s | 1,888 / 1,933 MiB |
+| 1,000 | 1 | 1,000 / 8 | 684.99 / 495.23 s | 2280.02 / 1617.76 s | 1,973 / 1,979 MiB |
+
+At 1,000 files, RunWarm used 27.7% less wall time and 29.0% less CPU time. The sampled memory peak was 0.3% higher. The wall-time saving grew from 0.50 seconds at 10 files to 189.76 seconds at 1,000 files, and both modes stayed near 2 GiB of peak memory with concurrency capped at eight TAP jobs. Absolute timings vary between hosted runners, so compare the two modes within a row. [Stress benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47523643292)
+
+Run one workload locally on Linux.
+
+```sh
+npm run --silent benchmark -- --framework nestjs --files 1000 --cases 1 --rounds 1 \
+  --jobs 8 --workers 8 --bootstrap-ms 0 --mode per-case --mode pooled --resources --timeout-seconds 900
+```
+
+Use **Application pool benchmark → Run workflow → stress** to run all three workloads on GitHub Actions. The 10- and 100-file results report the median of three rounds. The 1,000-file result records one round. Each job saves its JSON report as an artifact.
+
+### Suite workers with 100 and 1,000 files
+
+Use **Application pool benchmark → Run workflow → suite-workers** to compare eight application workers with eight workers that also execute the tests. Both modes use real HTTP requests, one NestJS case per file, the same fixture and reset hook, and up to eight concurrent cases. The test-process count covers the processes that execute cases. CPU time and peak memory cover the full process tree, including the coordinator.
+
+![Wall time, CPU time and sampled peak memory for 100 and 1,000 files, comparing the application pool with suite workers. Suite workers are lower on all three measures at both sizes. The exact values follow in the table.](docs/assets/benchmark-suite-workers.png)
+
+Each cell shows **application pool / suite workers**. The 100-file result is the median of three rounds. The 1,000-file result is one round.
+
+| Files | Test processes | App starts | Wall time | CPU time | Peak memory (PSS) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 100 / 8 | 6 / 8 | 43.85 / 2.44 s | 149.59 / 8.32 s | 1,922 / 631 MiB |
+| 1,000 | 1,000 / 8 | 8 / 8 | 410.32 / 5.34 s | 1351.65 / 17.81 s | 2,045 / 975 MiB |
+
+The 1,000-file run completed all cases and reset the application after each one. The fixture uses an in-memory order store and performs three HTTP requests per case. Its timings show process and module startup costs for small cases. Suites that spend more time in a database, queue or external service will have a different balance. [Suite-worker benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47523640489)
+
+```sh
+npm run --silent benchmark -- --framework nestjs --files 100 --cases 1 --rounds 3 \
+  --jobs 8 --workers 8 --bootstrap-ms 0 --mode pooled --mode suite-workers --resources --timeout-seconds 900
+```
+
+### Frameworks
 
 The benchmark runs the same HTTP cases on Fastify, Express and NestJS. Each framework runs with a fresh application per case, a fresh application per file, and a shared RunWarm pool.
 
@@ -176,52 +237,18 @@ npm run --silent benchmark -- --framework nestjs --files 6 --bootstrap-ms 0 --re
 npm run --silent benchmark -- --framework nestjs --files 30 --bootstrap-ms 0 --resources
 ```
 
-### Stress benchmark with 10, 100 and 1,000 files
-
-The stress suite puts one NestJS case in each TAP file. The cold baseline starts a fresh application for every case. RunWarm reuses a pool of up to eight application workers. In both modes, node-tap still launches one test process per file and runs up to eight files concurrently. Each workload measures both modes on the same GitHub Actions runner without a simulated startup delay.
-
-![Wall time, CPU time and sampled peak memory for 10, 100 and 1,000 TAP files. RunWarm uses less wall and CPU time at all three sizes, and the absolute saving grows with the suite. Peak memory stays close across the two modes.](docs/assets/benchmark-stress.png)
-
-Each cell shows **new app per case / RunWarm pool**.
-
-| Test files | Rounds | App starts | Wall time | CPU time | Peak memory (PSS) |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 3 | 10 / 7 | 7.32 / 6.83 s | 22.35 / 20.16 s | 1,889 / 1,819 MiB |
-| 100 | 3 | 100 / 8 | 49.54 / 37.36 s | 172.03 / 127.13 s | 1,888 / 1,933 MiB |
-| 1,000 | 1 | 1,000 / 8 | 684.99 / 495.23 s | 2280.02 / 1617.76 s | 1,973 / 1,979 MiB |
-
-At 1,000 files, RunWarm used 27.7% less wall time and 29.0% less CPU time. The sampled memory peak was 0.3% higher. The wall-time saving grew from 0.50 seconds at 10 files to 189.76 seconds at 1,000 files, and both modes stayed near 2 GiB of peak memory with concurrency capped at eight TAP jobs. Absolute timings vary between hosted runners, so compare the two modes within a row. [Stress benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47523643292)
-
-Run one workload locally on Linux.
-
-```sh
-npm run --silent benchmark -- --framework nestjs --files 1000 --cases 1 --rounds 1 \
-  --jobs 8 --workers 8 --bootstrap-ms 0 --mode per-case --mode pooled --resources --timeout-seconds 900
-```
-
-Use **Application pool benchmark → Run workflow → stress** to run all three workloads on GitHub Actions. The 10- and 100-file results report the median of three rounds. The 1,000-file result records one round. Each job saves its JSON report as an artifact.
-
-### Benchmarking reusable test processes
-
-Use **Application pool benchmark → Run workflow → suite-workers** to compare eight application workers with eight workers that also execute the tests. Both modes use real HTTP requests, one NestJS case per file, the same fixture and reset hook, and up to eight concurrent cases. The test-process count covers the processes that execute cases. CPU time and peak memory cover the full process tree, including the coordinator.
-
-![Wall time, CPU time and sampled peak memory for 100 and 1,000 files, comparing the application pool with suite workers. Suite workers are lower on all three measures at both sizes. The exact values follow in the table.](docs/assets/benchmark-suite-workers.png)
-
-Each cell shows **application pool / suite workers**. The 100-file result is the median of three rounds. The 1,000-file result is one round.
-
-| Files | Test processes | App starts | Wall time | CPU time | Peak memory (PSS) |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 100 / 8 | 6 / 8 | 43.85 / 2.44 s | 149.59 / 8.32 s | 1,922 / 631 MiB |
-| 1,000 | 1,000 / 8 | 8 / 8 | 410.32 / 5.34 s | 1351.65 / 17.81 s | 2,045 / 975 MiB |
-
-The 1,000-file run completed all cases and reset the application after each one. The fixture uses an in-memory order store and performs three HTTP requests per case. Its timings show process and module startup costs for small cases. Suites that spend more time in a database, queue or external service will have a different balance. [Suite-worker benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47523640489)
-
-```sh
-npm run --silent benchmark -- --framework nestjs --files 100 --cases 1 --rounds 3 \
-  --jobs 8 --workers 8 --bootstrap-ms 0 --mode pooled --mode suite-workers --resources --timeout-seconds 900
-```
+### Run metrics
 
 For an existing suite, pass `--metrics` before the `--` separator. The CLI writes one line starting with `app-test-pool metrics: ` to stderr after shutdown. The JSON report includes total duration, workers started, completed bootstrap hooks, time waiting to acquire a slot, reset round-trip time and the highest peak RSS reported by any individual application process. The local baselines include the TAP test process in their RSS because they start the application in that process. Compare the figures as per-process measurements. The workflow saves a benchmark report for Linux and Windows.
+
+## Status and roadmap
+
+RunWarm is an early alpha (`0.1.0-alpha.0`). The acceptance suite launches the CLI and checks worker PIDs, clean state between files, concurrent reservations, failed resets, client disconnections and replacement of crashed suite workers.
+
+- Publish a first pre-release to npm.
+- Measure a real CI suite with a database-backed profile and background jobs, including recovery after a worker exits abruptly.
+- Collect application coverage and track changed files for `tap --changed`.
+- Evaluate multiple profiles per run.
 
 ## Contributing
 

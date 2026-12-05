@@ -103,15 +103,25 @@ The acceptance suite launches the node-tap CLI and checks worker PIDs, clean sta
 
 ## Benchmark
 
-Run the same Fastify test cases with a fresh application per case, a fresh application per file, and a shared application pool. All three modes use the same test files, TAP concurrency, HTTP requests, assertions and application profile.
+The benchmark runs the same HTTP cases on Fastify, Express and NestJS. Each framework runs with a fresh application per case, a fresh application per file, and a shared RunWarm pool.
 
-The [first GitHub Actions benchmark](https://github.com/fabenejr/runwarm/actions/runs/47514286671) ran 24 cases across six files. Reusing two workers reduced the number of app starts from six to two compared with one app per file. Median wall time went from 4.44 s to 3.95 s on Linux and from 6.08 s to 5.33 s on Windows. The fixture uses an in-memory store and a simulated 150 ms startup delay.
+![Grouped bar chart of median elapsed time for per-case, per-file and pooled startup across Fastify, Express and NestJS. The exact values follow in the table.](docs/assets/framework-benchmarks.png)
+
+| Framework | Per case | Per file | RunWarm pool | Less time vs. per file |
+| --- | ---: | ---: | ---: | ---: |
+| Fastify 5.12.8 | 3.27 s | 3.20 s | **2.99 s** | 6.4% |
+| Express 5.3.0 | 2.90 s | 2.90 s | **2.85 s** | 1.4% |
+| NestJS 11.2.12 | 4.15 s | 4.01 s | **3.44 s** | 14.2% |
+
+These are medians of three rounds per mode on GitHub Actions Ubuntu, with Node.js 24.22.3, 24 cases across six files, two TAP jobs and up to two pooled workers. Each framework ran in a separate CI job. The fixtures use an in-memory store with no injected startup delay. Compare the modes within each framework. The observed Express difference was about 41 ms. All three frameworks recorded 24, six and two starts in the respective modes. [Linux and Windows benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47518962853)
 
 ```sh
-npm run --silent benchmark -- --files 6 --cases 4 --rounds 3 --jobs 2 --workers 2 --bootstrap-ms 150
+npm run --silent benchmark -- --framework fastify --bootstrap-ms 0
+npm run --silent benchmark -- --framework express --bootstrap-ms 0
+npm run --silent benchmark -- --framework nestjs --bootstrap-ms 0
 ```
 
-The fixture adds a configurable delay to model application startup. Use `--bootstrap-ms 0` to measure the fixture without that delay. The benchmark rotates the order of the modes across rounds and emits JSON with each run and a summary. Each run checks the bootstrap and reset counts. Wall time includes launching the runner, running the tests and shutting down the applications.
+Use `--bootstrap-ms 150` to add a fixed startup delay. The benchmark rotates the order of the modes across rounds and emits JSON with each run and a summary. Each run checks the bootstrap and reset counts. Wall time includes launching the runner, running the tests and shutting down the applications.
 
 For an existing suite, pass `--metrics` before the `--` separator. The CLI writes one line starting with `app-test-pool metrics: ` to stderr after shutdown. The JSON report includes total duration, workers started, completed bootstrap hooks, time waiting to acquire a slot, reset round-trip time and the highest peak RSS reported by any individual application process. The local baselines include the TAP test process in their RSS because they start the application in that process. Compare the figures as per-process measurements. The workflow saves a benchmark report for Linux and Windows.
 

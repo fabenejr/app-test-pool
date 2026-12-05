@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         framework: [fastify, express, nestjs]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -37,7 +37,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci
-      - name: Measure 24 cases on Linux and Windows
+      - name: Measure 24 cases on Linux, Windows and macOS
         env:
           BENCHMARK_FRAMEWORK: ${{ matrix.framework }}
           COLLECT_RESOURCES: ${{ runner.os == 'Linux' }}

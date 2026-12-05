@@ -16,6 +16,6 @@ Write documentation, commit subjects and pull request descriptions in English. U
 
 In the pull request, describe the change, the reason for it and how you tested it.
 
-Open a pull request against `main` and wait for the **RunWarm acceptance** check to pass. The acceptance tests run on Linux and Windows. Pull requests are merged with **Rebase and merge** to preserve their commits.
+Open a pull request against `main` and wait for the **RunWarm acceptance** check to pass. The acceptance tests run on Linux and Windows. Merge commits, squash and rebase are all available. Squash is a good default for a single change, and the squash title should follow the commit convention above.
 
 Follow the [code of conduct](CODE_OF_CONDUCT.md) in project spaces. Send reports of security vulnerabilities using the private channel in the [security policy](SECURITY.md).

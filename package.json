@@ -1,6 +1,14 @@
 {
   "name": "runwarm",
   "version": "0.1.0-alpha.0",
+  "description": "node-tap plugin that keeps HTTP applications warm between integration tests",
+  "keywords": [
+    "tapjs plugin",
+    "node-tap",
+    "tap",
+    "integration testing",
+    "warm pool"
+  ],
   "packageManager": "npm@11.19.1",
   "license": "MIT",
   "author": "Paulo Fabene",
@@ -13,20 +21,26 @@
   },
   "homepage": "https://github.com/fabenejr/runwarm#readme",
   "files": [
-    "bin",
-    "src"
+    "src",
+    "CHANGELOG.md"
   ],
   "type": "module",
-  "description": "Warm HTTP applications for node-tap integration tests",
   "engines": {
     "node": ">=22.12.0"
   },
-  "exports": "./src/client.js",
-  "bin": {
-    "runwarm": "./bin/run.js"
+  "exports": {
+    ".": "./src/client.js",
+    "./plugin": {
+      "types": "./src/tap-plugin.d.ts",
+      "default": "./src/tap-plugin.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
-    "test": "node --test test/acceptance.test.js test/suite-workers.test.js",
+    "test": "node --test test/acceptance.test.js",
     "benchmark": "node benchmark/run.js"
   },
   "peerDependencies": {

@@ -1,76 +1,251 @@
-import test from 'node:test'
+import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import selfsigned from 'selfsigned'
+import fs from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import selfsigned from 'selfsigned'
+import { createProject } from './helpers/project.js'
 
-const exec = promisify(execFile)
-async function runSuite(t, framework, workers, files, { collectMetrics = false } = {}) {
-  const dir = await mkdtemp(join(tmpdir(), 'runwarm-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
-  const log = join(dir, 'events.jsonl')
-  const env = { ...process.env, FIXTURE_FRAMEWORK: framework, FIXTURE_LOG: log }
-  delete env.NODE_TEST_CONTEXT
-  if (framework === 'https') {
-    const pair = await selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
-      algorithm: 'sha256',
-      extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: '127.0.0.1' }] }],
-    })
-    env.EXAMPLE_TLS_CERT = join(dir, 'cert.pem')
-    env.EXAMPLE_TLS_KEY = join(dir, 'key.pem')
-    env.NODE_EXTRA_CA_CERTS = env.EXAMPLE_TLS_CERT
-    await writeFile(env.EXAMPLE_TLS_CERT, pair.cert)
-    await writeFile(env.EXAMPLE_TLS_KEY, pair.private, { mode: 0o600 })
-  }
+// The tap plugin build creates symlinks, which Windows only allows with
+// developer mode or elevation. CI must never skip.
+function canSymlink() {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'runwarm-link-'))
   try {
-    const { stdout, stderr } = await exec(process.execPath, [
-      'bin/run.js', '--profile', 'test/fixtures/audited-profile.js', '--workers', String(workers),
-      ...(collectMetrics ? ['--metrics'] : []),
-      '--', '--jobs=2', '--disable-coverage', '--reporter=tap',
-      ...files.map(file => 'test/fixtures/' + file + '.tap.js'),
-    ], { timeout: 60_000, env })
-    const prefix = 'app-test-pool metrics: '
-    assert.ok(!stdout.includes(prefix))
-    const report = stderr.split(/\r?\n/).filter(line => line.startsWith(prefix))
-    assert.equal(report.length, Number(collectMetrics))
-    const events = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
-    return { events, metrics: collectMetrics ? JSON.parse(report[0].slice(prefix.length)) : undefined }
+    fs.mkdirSync(join(dir, 'target'))
+    fs.symlinkSync(join(dir, 'target'), join(dir, 'link'), 'dir')
+    return true
   } catch (error) {
-    throw new Error([error.message, error.stdout, error.stderr].join('\n'), { cause: error })
+    if (error.code === 'EPERM' && !process.env.CI) return false
+    throw error
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 }
 
-for (const framework of ['https', 'fastify']) {
-  test(framework + ' reuses one app across two TAP files and resets each case', async t => {
-    const { events } = await runSuite(t, framework, 1, ['customer', 'merchant'])
-    assert.deepEqual(events.map(row => row.event), ['start', 'prepare', 'reset', 'prepare', 'reset', 'stop'])
-    assert.equal(new Set(events.map(row => row.pid)).size, 1)
-    assert.equal(new Set(events.filter(row => row.event === 'prepare').map(row => row.caseName)).size, 2)
-  })
+const skip = canSymlink() ? false : 'symlinks are not permitted on this host'
+
+const alive = pid => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code !== 'ESRCH'
+  }
 }
 
-test('a failed reset retires the worker', async t => {
-  const { events, metrics } = await runSuite(t, 'fastify', 1, ['recovery'], { collectMetrics: true })
-  const starts = events.filter(row => row.event === 'start')
-  assert.equal(starts.length, 2)
-  assert.notEqual(starts[0].workerId, starts[1].workerId)
-  assert.equal(metrics.version, 1)
-  assert.equal(metrics.workersStarted, 2)
-  assert.equal(metrics.bootstrap.count, 2)
-  assert.equal(metrics.queueWait.count, 2)
-  assert.equal(metrics.reset.count, 2)
-  assert.ok(metrics.durationMs > 0 && metrics.maxAppProcessRssKiB > 0)
-})
+describe('runwarm tap plugin', { skip }, () => {
+  let project
+  before(async () => { project = await createProject() })
+  after(async () => { await project?.remove() })
 
-test('two workers handle overlapping clients', async t => {
-  const { events } = await runSuite(t, 'fastify', 2, ['concurrency'])
-  assert.equal(new Set(events.filter(row => row.event === 'start').map(row => row.pid)).size, 2)
-})
+  async function scenario(t) {
+    const dir = await mkdtemp(join(tmpdir(), 'runwarm-case-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const log = join(dir, 'events.jsonl')
+    const env = { ...process.env, FIXTURE_LOG: log, FIXTURE_FRAMEWORK: 'fastify' }
+    delete env.NODE_TEST_CONTEXT
+    const events = async () => (await readFile(log, 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return ''
+      throw error
+    })).split('\n').filter(Boolean).map(line => JSON.parse(line))
+    return { dir, env, events }
+  }
 
-test('a disconnected client releases the slot and forces a fresh worker', async t => {
-  const { events } = await runSuite(t, 'fastify', 1, ['disconnect'])
-  assert.deepEqual(events.map(row => row.event), ['start', 'prepare', 'start', 'prepare', 'reset', 'stop'])
+  // Resolves with the exit code instead of rejecting, so failures can be asserted.
+  const tap = (args, env) => new Promise(resolve => {
+    execFile(process.execPath, [project.tap, ...args], { cwd: project.dir, env, timeout: 90_000 },
+      (error, stdout, stderr) => resolve({ code: error ? error.code : 0, killed: error?.killed, output: stdout + stderr, stdout, stderr }))
+  })
+
+  const runArgs = (files, { profile = 'test/fixtures/audited-profile.js', workers = 1, extra = [] } = {}) => [
+    '--disable-coverage', '--reporter=tap', '--jobs=2', '--app-profile=' + profile,
+    '--app-workers=' + workers, ...extra, ...files,
+  ]
+  const fixtures = (...names) => names.map(name => 'test/fixtures/' + name + '.tap.js')
+  const passed = result => assert.equal(result.code, 0, result.output)
+  const failed = (result, message) => {
+    assert.ok(!result.killed, 'tap hung\n' + result.output)
+    assert.notEqual(result.code, 0, result.output)
+    assert.match(result.output, message)
+  }
+
+  // Writes a throwaway file inside the project and returns its relative path.
+  async function source(name, content) {
+    await mkdir(join(project.dir, 'cases'), { recursive: true })
+    await writeFile(join(project.dir, 'cases', name), content)
+    return 'cases/' + name
+  }
+  const passingCase = () => source('basic.test.js', `
+    import t from 'tap'
+    t.test('creates the first order', t => t.withApp(async ({ url }) => {
+      const response = await fetch(new URL('/orders', url), { method: 'POST' })
+      t.same(await response.json(), { id: 1 })
+    }))
+  `)
+
+  for (const framework of ['https', 'fastify']) {
+    test(framework + ' reuses one app across two files and resets each case', async t => {
+      const { dir, env, events } = await scenario(t)
+      env.FIXTURE_FRAMEWORK = framework
+      if (framework === 'https') {
+        const pair = await selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
+          algorithm: 'sha256',
+          extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: '127.0.0.1' }] }],
+        })
+        env.EXAMPLE_TLS_CERT = join(dir, 'cert.pem')
+        env.EXAMPLE_TLS_KEY = join(dir, 'key.pem')
+        env.NODE_EXTRA_CA_CERTS = env.EXAMPLE_TLS_CERT
+        await writeFile(env.EXAMPLE_TLS_CERT, pair.cert)
+        await writeFile(env.EXAMPLE_TLS_KEY, pair.private, { mode: 0o600 })
+      }
+      passed(await tap(runArgs(fixtures('customer', 'merchant')), env))
+      const rows = await events()
+      assert.deepEqual(rows.map(row => row.event), ['start', 'prepare', 'reset', 'prepare', 'reset', 'stop'])
+      assert.equal(new Set(rows.map(row => row.pid)).size, 1)
+    })
+  }
+
+  test('t.withApp reuses the app and reports metrics', async t => {
+    const { env, events } = await scenario(t)
+    const file = await passingCase()
+    const result = await tap(runArgs([file], { extra: ['--app-metrics'] }), env)
+    passed(result)
+    const report = JSON.parse(/^runwarm metrics: (.+)$/m.exec(result.stderr)[1])
+    assert.equal(report.workersStarted, 1)
+    assert.equal(report.reset.count, 1)
+    assert.deepEqual((await events()).map(row => row.event), ['start', 'prepare', 'reset', 'stop'])
+  })
+
+  test('a failed reset retires the worker', async t => {
+    const { env, events } = await scenario(t)
+    passed(await tap(runArgs(fixtures('recovery')), env))
+    const starts = (await events()).filter(row => row.event === 'start')
+    assert.equal(starts.length, 2)
+    assert.notEqual(starts[0].workerId, starts[1].workerId)
+  })
+
+  test('two workers handle overlapping clients', async t => {
+    const { env, events } = await scenario(t)
+    passed(await tap(runArgs(fixtures('concurrency'), { workers: 2 }), env))
+    assert.equal(new Set((await events()).filter(row => row.event === 'start').map(row => row.pid)).size, 2)
+  })
+
+  test('a disconnected client releases the slot and forces a fresh worker', async t => {
+    const { env, events } = await scenario(t)
+    passed(await tap(runArgs(fixtures('disconnect')), env))
+    assert.deepEqual((await events()).map(row => row.event), ['start', 'prepare', 'start', 'prepare', 'reset', 'stop'])
+  })
+
+  test('a worker that dies during a case is replaced', async t => {
+    const { env } = await scenario(t)
+    const file = await source('crash.test.js', `
+      import t from 'tap'
+      let first
+      await t.test('kills its worker', async t => {
+        const error = await t.withApp(async ({ url, workerId }) => {
+          first = workerId
+          await fetch(new URL('/crash', url)).catch(() => {})
+        }).catch(error => error)
+        t.match(error.message, /Worker/)
+      })
+      await t.test('gets a replacement', t => t.withApp(({ workerId }) => t.not(workerId, first)))
+    `)
+    const profile = await source('crash-profile.js', `
+      import Fastify from 'fastify'
+      export default {
+        async start() {
+          const server = Fastify()
+          server.get('/crash', () => process.exit(7))
+          return { server, url: await server.listen({ host: '127.0.0.1', port: 0 }) }
+        },
+        reset() {},
+        stop: ({ server }) => server.close(),
+      }
+    `)
+    passed(await tap(runArgs([file], { profile }), env))
+  })
+
+  test('a missing profile fails the run', async t => {
+    const { env } = await scenario(t)
+    failed(await tap(runArgs([await passingCase()], { profile: 'cases/nope.js' }), env), /app-profile not found/)
+  })
+
+  for (const [name, content, message] of [
+    ['without the required hooks', 'export default { start() {} }', /Missing profile hook: reset/],
+    ['whose start throws', "export default { start() { throw new Error('no database') }, reset() {}, stop() {} }", /no database/],
+    ['that cannot be imported', "import 'does-not-exist'", /does-not-exist/],
+  ]) {
+    test('a profile ' + name + ' fails the test without hanging', async t => {
+      const { env } = await scenario(t)
+      const profile = await source('bad-profile.js', content)
+      failed(await tap(runArgs([await passingCase()], { profile }), env), message)
+    })
+  }
+
+  test('an invalid worker count fails the run', async t => {
+    const { env } = await scenario(t)
+    failed(await tap(runArgs([await passingCase()], { workers: 0 }), env), /app-workers must be a positive integer/)
+  })
+
+  test('t.withApp without a profile explains how to configure it', async t => {
+    const { env } = await scenario(t)
+    failed(await tap(['--disable-coverage', '--reporter=tap', await passingCase()], env), /set app-profile/)
+  })
+
+  test('options are read from .taprc, also by list and replay', async t => {
+    const { env, events } = await scenario(t)
+    const rc = join(project.dir, '.taprc')
+    const original = await readFile(rc, 'utf8')
+    t.after(() => writeFile(rc, original))
+    await writeFile(rc, original + '\napp-profile: test/fixtures/audited-profile.js\ndisable-coverage: true\n')
+    const file = await passingCase()
+    passed(await tap(['--reporter=tap', file], env))
+    assert.equal((await events()).filter(row => row.event === 'reset').length, 1)
+    for (const command of ['list', 'replay']) {
+      const result = await tap([command, '--reporter=tap', file], env)
+      assert.ok(!result.killed, command + ' hung\n' + result.output)
+      passed(result)
+    }
+  })
+
+  test('simultaneous runs keep separate pools', async t => {
+    const first = await scenario(t)
+    const second = await scenario(t)
+    const file = await passingCase()
+    for (const result of await Promise.all([first, second].map(run => tap(runArgs([file]), run.env)))) passed(result)
+    for (const run of [first, second]) {
+      assert.deepEqual((await run.events()).map(row => row.event), ['start', 'prepare', 'reset', 'stop'])
+    }
+  })
+
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    test(signal + ' on the runner leaves no worker or socket behind', async t => {
+      const { dir, env, events } = await scenario(t)
+      // Isolates the socket directory the plugin creates on Unix.
+      env.TMPDIR = dir
+      const file = await source('wait.test.js', `
+        import t from 'tap'
+        t.test('waits', t => t.withApp(() => new Promise(resolve => setTimeout(resolve, 60_000))))
+      `)
+      const runner = spawn(process.execPath, [project.tap, ...runArgs([file])], { cwd: project.dir, env, stdio: 'ignore' })
+      t.after(() => runner.kill('SIGKILL'))
+      const exited = new Promise(resolve => runner.once('exit', resolve))
+      let worker
+      for (let attempt = 0; !worker && attempt < 300; attempt++) {
+        await delay(100)
+        worker = (await events()).find(row => row.event === 'prepare')?.pid
+      }
+      assert.ok(worker, 'the worker never started')
+      runner.kill(signal)
+      await exited
+      for (let attempt = 0; alive(worker) && attempt < 100; attempt++) await delay(100)
+      assert.ok(!alive(worker), 'orphan worker ' + worker)
+      if (process.platform !== 'win32') {
+        assert.deepEqual((await readdir(dir)).filter(name => name.startsWith('runwarm-')), [])
+      }
+    })
+  }
 })

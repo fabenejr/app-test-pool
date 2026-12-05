@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { getBenchmarkFramework } from './frameworks.js'
+import { createProject } from '../test/helpers/project.js'
 import { measureResources } from './resources.js'
 
 const exec = promisify(execFile)
 const standardModes = ['per-case', 'per-file', 'pooled']
-const supportedModes = [...standardModes, 'suite-workers']
+const supportedModes = standardModes
 const { values } = parseArgs({
   options: {
     framework: { type: 'string', default: 'fastify' },
@@ -45,12 +45,7 @@ const timeout = settings['timeout-seconds'] * 1000
 if (timeout > 2_147_483_647) throw new Error('--timeout-seconds is too large')
 
 const require = createRequire(import.meta.url)
-const tapManifest = require.resolve('tap/package.json')
-const tapCLI = resolve(dirname(tapManifest), require(tapManifest).bin.tap)
-const poolCLI = fileURLToPath(new URL('../bin/run.js', import.meta.url))
-const profile = fileURLToPath(new URL('./profile.js', import.meta.url))
-const caseModule = new URL('./case.js', import.meta.url).href
-const metricPrefix = 'app-test-pool metrics: '
+const metricPrefix = 'runwarm metrics: '
 
 function sum(samples) {
   return samples.reduce((total, sample) => total + sample, 0)
@@ -68,14 +63,10 @@ function median(samples) {
 
 async function measure(cwd, files, mode) {
   const pooled = mode === 'pooled'
-  const grouped = mode === 'suite-workers'
   const tapArgs = ['--jobs=' + settings.jobs, '--disable-coverage', '--reporter=terse', ...files]
-  const args = grouped
-    ? [poolCLI, '--suite-workers', '--profile', profile, '--workers', String(settings.workers), '--metrics',
-      '--', ...files.map(file => file.replace(/\.test\.mjs$/, '.suite.mjs'))]
-    : pooled
-    ? [poolCLI, '--profile', profile, '--workers', String(settings.workers), '--metrics', '--', ...tapArgs]
-    : [tapCLI, ...tapArgs]
+  const args = pooled
+    ? [project.tap, '--app-profile=benchmark/profile.js', '--app-workers=' + settings.workers, '--app-metrics', ...tapArgs]
+    : [project.tap, ...tapArgs]
   const env = {
     ...process.env,
     BENCHMARK_FRAMEWORK: frameworkId,
@@ -94,17 +85,13 @@ async function measure(cwd, files, mode) {
   const { stderr, wallMs = performance.now() - startedAt } = execution
   const run = { mode, wallMs, testProcesses: files.length }
   if (execution.resources) run.resources = execution.resources
-  if (pooled || grouped) {
+  if (pooled) {
     const line = stderr.split(/\r?\n/).find(line => line.startsWith(metricPrefix))
     assert.ok(line, 'Missing pool metrics')
     const metrics = JSON.parse(line.slice(metricPrefix.length))
     assert.ok(metrics.bootstrap.count >= 1 && metrics.bootstrap.count <= settings.workers)
     assert.equal(metrics.workersStarted, metrics.bootstrap.count)
-    if (pooled) assert.equal(metrics.queueWait.count, settings.files * settings.cases)
-    if (grouped) {
-      assert.equal(metrics.filesCompleted, settings.files)
-      run.testProcesses = metrics.workersStarted
-    }
+    assert.equal(metrics.queueWait.count, settings.files * settings.cases)
     assert.equal(metrics.reset.count, settings.files * settings.cases)
     return { ...run, ...metrics }
   }
@@ -121,16 +108,13 @@ async function measure(cwd, files, mode) {
   }
 }
 
-const cwd = await mkdtemp(fileURLToPath(new URL('../.benchmark-', import.meta.url)))
+// The plugin is measured the way users install it: packed, installed and built.
+const project = await createProject()
+const cwd = project.dir
 try {
-  await writeFile(join(cwd, 'package.json'), '{"name":"runwarm-benchmark","private":true}\n')
   const files = Array.from({ length: settings.files }, (_, index) => 'order-' + index + '.test.mjs')
   await Promise.all(files.map((file, index) => writeFile(join(cwd, file),
-    'import { runFile } from ' + JSON.stringify(caseModule) + '\nawait runFile(' + index + ')\n')))
-  if (modes.includes('suite-workers')) {
-    await Promise.all(files.map(file => writeFile(join(cwd, file.replace(/\.test\.mjs$/, '.suite.mjs')),
-      'export { registerOrders as default } from ' + JSON.stringify(caseModule) + '\n')))
-  }
+    "import { runFile } from './benchmark/case.js'\nawait runFile(" + index + ')\n')))
   const runs = []
   for (let round = 0; round < settings.rounds; round++) {
     for (let offset = 0; offset < modes.length; offset++) {
@@ -162,8 +146,8 @@ try {
       name: framework.name,
       version: require(framework.packageName + '/package.json').version,
     },
-    settings, node: process.version, tap: require(tapManifest).version, platform: process.platform, summary, runs,
+    settings, node: process.version, tap: require('tap/package.json').version, platform: process.platform, summary, runs,
   }, null, 2))
 } finally {
-  await rm(cwd, { recursive: true, force: true })
+  await project.remove()
 }

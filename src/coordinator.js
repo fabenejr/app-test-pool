@@ -1,12 +1,10 @@
 import { createServer } from 'node:net'
 import { once } from 'node:events'
-import { randomBytes } from 'node:crypto'
 import { Pool } from './pool.js'
 import { messages, receive, send } from './protocol.js'
 
-export async function startCoordinator(profileURL, size, metrics) {
+export async function startCoordinator(profileURL, size, metrics, { path, token }) {
   const pool = new Pool(profileURL, size, metrics)
-  const token = randomBytes(32).toString('hex')
   const sessions = new Set()
   const sockets = new Set()
 
@@ -61,10 +59,11 @@ export async function startCoordinator(profileURL, size, metrics) {
     sessions.add(session)
     session.finally(() => sessions.delete(session))
   })
-  server.listen(0, '127.0.0.1')
+  // listen() runs before the first await, so the caller can hand the path to test
+  // processes without waiting for this function to resolve.
+  server.listen(path)
   await once(server, 'listening')
   return {
-    env: { APP_TEST_POOL_PORT: String(server.address().port), APP_TEST_POOL_TOKEN: token },
     async close() {
       const closed = new Promise(resolve => server.close(resolve))
       for (const socket of sockets) socket.destroy()

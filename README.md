@@ -107,29 +107,53 @@ The runner listens on a Unix socket in a private temporary directory, or on a na
 
 ## Benchmarks
 
-The benchmark packs RunWarm, installs it in a temporary project, adds the plugin and runs the same HTTP cases in three ways: a new application per case, a new application per file, and the RunWarm pool. Each case lists, creates and lists orders against a real Fastify, Express or NestJS application with no artificial startup delay.
+The benchmark packs RunWarm, installs it in a temporary project, adds the plugin and runs the same HTTP cases against a real Fastify, Express or NestJS application with no artificial startup delay. Each case lists, creates and lists orders. It compares a new application per case or per file with the RunWarm pool.
+
+### 1,000 HTTP test files
+
+The largest run has 1,000 tap files with one HTTP case each, 8 tap jobs and 8 pool workers. Without the pool, every file starts its own application. With it, the whole run starts 8 or fewer.
+
+<p align="center">
+  <img alt="Wall time for 1,000 HTTP test files on Linux. Fastify: 502 s with a new app per case, 433 s with the RunWarm pool. Express: 534 s and 493 s. NestJS: 623 s and 464 s." src="docs/assets/benchmark-1000-wall.svg" width="760">
+</p>
+
+<p align="center">
+  <img alt="CPU time for 1,000 HTTP test files on Linux. Fastify: 1,728 s with a new app per case, 1,476 s with the RunWarm pool. Express: 1,761 s and 1,612 s. NestJS: 2,124 s and 1,559 s." src="docs/assets/benchmark-1000-cpu.svg" width="760">
+</p>
+
+| 1,000 files on Linux | App startups | Wall time | CPU time | Peak memory |
+| --- | ---: | ---: | ---: | ---: |
+| NestJS 11.2.12 | 1,000 → **8** | 623 s → **464 s** (−25%) | 2,124 s → **1,559 s** (−27%) | 1,926 → 1,991 MiB |
+| Fastify 5.12.8 | 1,000 → **6** | 502 s → **433 s** (−14%) | 1,728 s → **1,476 s** (−15%) | 1,795 → 1,819 MiB |
+| Express 5.3.0 | 1,000 → **7** | 534 s → **493 s** (−8%) | 1,761 s → **1,612 s** (−8%) | 1,698 → 1,800 MiB |
+
+CPU time is the user and system time of the whole process tree, and peak memory is its proportional set size (PSS). The pool saves machine time as well as wall time: the NestJS run uses about 9 fewer CPU minutes, which matters on shared CI runners and machines that run several suites at once. Peak memory does not drop, because the 8 tap jobs and their test processes dominate it, and the warm applications add a little. The 1,000-file figures come from one round each; the [10- and 100-file runs](benchmark/results) show the same trend with 3 rounds each.
+
+### Smaller suites on Linux, Windows and macOS
 
 <p align="center">
   <img alt="Wall time for 120 HTTP test cases on Linux. Fastify: 14.2 s per case, 13.8 s per file, 12.1 s pooled. Express: 13.6 s, 13.7 s, 12.9 s. NestJS: 19.8 s, 18.9 s, 15.0 s." src="docs/assets/benchmark-wall-linux.svg" width="760">
 </p>
 
 <p align="center">
-  <img alt="CPU time for 120 HTTP test cases on Linux. Fastify: 34.4 s per case, 33.4 s per file, 29.3 s pooled. Express: 33.1 s, 33.0 s, 31.0 s. NestJS: 46.3 s, 44.6 s, 34.5 s." src="docs/assets/benchmark-cpu-linux.svg" width="760">
-</p>
-
-<p align="center">
   <img alt="Wall time for 24 HTTP test cases on Windows. Fastify: 4.1 s per case, 4.1 s per file, 3.6 s pooled. Express: 3.6 s, 3.6 s, 3.4 s. NestJS: 8.6 s, 8.0 s, 6.1 s." src="docs/assets/benchmark-wall-windows.svg" width="760">
 </p>
 
-| 120 cases on Linux | App startups | Wall time, pool vs. per file | CPU time, pool vs. per file | Peak memory of the run |
-| --- | ---: | ---: | ---: | ---: |
-| Fastify 5.12.8 | 120 / 30 / **2** | 13.8 s → **12.1 s** (−12%) | 33.4 s → **29.3 s** (−12%) | 607 → 618 MiB |
-| Express 5.3.0 | 120 / 30 / **2** | 13.7 s → **12.9 s** (−6%) | 33.0 s → **31.0 s** (−6%) | 576 → 593 MiB |
-| NestJS 11.2.12 | 120 / 30 / **2** | 18.9 s → **15.0 s** (−21%) | 44.6 s → **34.5 s** (−23%) | 639 → 629 MiB |
+<p align="center">
+  <img alt="Wall time for 24 HTTP test cases on macOS. Fastify: 4.9 s per case, 4.8 s per file, 4.5 s pooled. Express: 4.1 s, 3.6 s, 3.4 s. NestJS: 6.5 s, 6.0 s, 3.6 s." src="docs/assets/benchmark-wall-macos.svg" width="760">
+</p>
 
-App startups are per case / per file / pooled. Peak memory is the proportional set size (PSS) of the whole process tree. The gain grows with the cost of starting the application: NestJS, which builds a dependency injection container on every start, saves about a fifth of the run, while a minimal Express app saves little because tap still starts a process for every test file. Memory stays about the same, because the test processes dominate it. Applications that connect to databases, run migrations or warm caches at startup should save more than these minimal examples.
+| Pool vs. new app per file | Linux, 120 cases | Windows, 24 cases | macOS, 24 cases |
+| --- | ---: | ---: | ---: |
+| NestJS 11.2.12 | 18.9 s → **15.0 s** (−21%) | 8.0 s → **6.1 s** (−23%) | 6.0 s → **3.6 s** (−39%) |
+| Fastify 5.12.8 | 13.8 s → **12.1 s** (−12%) | 4.1 s → **3.6 s** (−11%) | 4.8 s → **4.5 s** (−6%) |
+| Express 5.3.0 | 13.7 s → **12.9 s** (−6%) | 3.6 s → **3.4 s** (−6%) | 3.6 s → **3.4 s** (−7%) |
 
-The figures are medians of 3 rounds on GitHub Actions (`ubuntu-latest` and `windows-latest`, Node.js 24, node-tap 21.8.1) with 2 tap jobs and 2 pool workers. The raw results are in [benchmark/results](benchmark/results). Run the benchmark yourself with:
+These runs use 2 tap jobs and 2 pool workers and report the median of 3 rounds. On Linux the pool also cut CPU time by 6% to 23% with about the same peak memory. The gain grows with the cost of starting the application: NestJS builds a dependency injection container on every start, while a minimal Express app starts quickly and saves little, because tap still starts a process for every test file. Applications that connect to databases, run migrations or warm caches at startup should save more than these minimal examples.
+
+### Run it yourself
+
+All figures come from the `Application pool benchmark` workflow on GitHub Actions (Node.js 24, node-tap 21.8.1). The raw results are in [benchmark/results](benchmark/results).
 
 ```sh
 npm run --silent benchmark -- --framework fastify --bootstrap-ms 0

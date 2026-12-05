@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" role="img" aria-labelledby="title desc">
+<title id="title">Wall time for 24 HTTP test cases on macOS</title>
+<desc id="desc">Fastify 5.12.8: New app per case 4.9 s, New app per file 4.8 s, RunWarm pool 4.5 s. Express 5.3.0: New app per case 4.1 s, New app per file 3.6 s, RunWarm pool 3.4 s. NestJS 11.2.12: New app per case 6.5 s, New app per file 6.0 s, RunWarm pool 3.6 s</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}
+.bg{fill:#ffffff}.title{font-size:17px;font-weight:600}.subtitle,.tick{font-size:12px;fill:#666666}
+.group{font-size:13px;font-weight:600}.value,.legend{font-size:12px}
+.grid{stroke:#e5e5e5;stroke-width:1}.axis{stroke:#9c9c9c;stroke-width:1}
+.per-case{fill:#00b894}.per-file{fill:#f47230}.pooled{fill:#257de0}
+@media (prefers-color-scheme: dark){
+text{fill:#efefef}.bg{fill:#191919}.subtitle,.tick{fill:#9c9c9c}.grid{stroke:#333333}.axis{stroke:#666666}
+.per-case{fill:#00a888}.per-file{fill:#e76624}.pooled{fill:#338ced}
+}
+</style>
+<rect class="bg" width="760" height="340" rx="8"/>
+<text class="title" x="24" y="32">Wall time for 24 HTTP test cases on macOS</text>
+<text class="subtitle" x="24" y="51">6 files, 2 jobs, 2 workers. Median of 3 rounds, GitHub Actions, Node.js 24. Lower is better.</text>
+<rect class="per-case" x="150" y="62" width="12" height="12" rx="3"/><text class="legend" x="168" y="72">New app per case</text>
+<rect class="per-file" x="310.4" y="62" width="12" height="12" rx="3"/><text class="legend" x="328.4" y="72">New app per file</text>
+<rect class="pooled" x="470.79999999999995" y="62" width="12" height="12" rx="3"/><text class="legend" x="488.79999999999995" y="72">RunWarm pool</text>
+<line class="grid" x1="150" x2="150" y1="88" y2="296"/>
+<text class="tick" x="150" y="314" text-anchor="middle">0 s</text>
+<line class="grid" x1="285" x2="285" y1="88" y2="296"/>
+<text class="tick" x="285" y="314" text-anchor="middle">2 s</text>
+<line class="grid" x1="420" x2="420" y1="88" y2="296"/>
+<text class="tick" x="420" y="314" text-anchor="middle">4 s</text>
+<line class="grid" x1="555" x2="555" y1="88" y2="296"/>
+<text class="tick" x="555" y="314" text-anchor="middle">6 s</text>
+<line class="grid" x1="690" x2="690" y1="88" y2="296"/>
+<text class="tick" x="690" y="314" text-anchor="middle">8 s</text>
+<text class="group" x="138" y="127" text-anchor="end">Fastify 5.12.8</text>
+<g><title>Fastify 5.12.8, New app per case: 4.9 s</title><path class="per-case" d="M150 96h328.4610968525002a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-328.4610968525002z"/></g>
+<text class="value" x="488.4610968525002" y="108">4.9 s</text>
+<g><title>Fastify 5.12.8, New app per file: 4.8 s</title><path class="per-file" d="M150 114h316.7084215624999a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-316.7084215624999z"/></g>
+<text class="value" x="476.7084215624999" y="126">4.8 s</text>
+<g><title>Fastify 5.12.8, RunWarm pool: 4.5 s</title><path class="pooled" d="M150 132h296.52486403999995a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-296.52486403999995z"/></g>
+<text class="value" x="456.52486403999995" y="144">4.5 s</text>
+<text class="group" x="138" y="201" text-anchor="end">Express 5.3.0</text>
+<g><title>Express 5.3.0, New app per case: 4.1 s</title><path class="per-case" d="M150 170h269.8851396875001a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-269.8851396875001z"/></g>
+<text class="value" x="429.8851396875001" y="182">4.1 s</text>
+<g><title>Express 5.3.0, New app per file: 3.6 s</title><path class="per-file" d="M150 188h240.7716274774997a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-240.7716274774997z"/></g>
+<text class="value" x="400.7716274774997" y="200">3.6 s</text>
+<g><title>Express 5.3.0, RunWarm pool: 3.4 s</title><path class="pooled" d="M150 206h224.22748716500007a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-224.22748716500007z"/></g>
+<text class="value" x="384.22748716500007" y="218">3.4 s</text>
+<text class="group" x="138" y="275" text-anchor="end">NestJS 11.2.12</text>
+<g><title>NestJS 11.2.12, New app per case: 6.5 s</title><path class="per-case" d="M150 244h437.1079043975001a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-437.1079043975001z"/></g>
+<text class="value" x="597.1079043975001" y="256">6.5 s</text>
+<g><title>NestJS 11.2.12, New app per file: 6.0 s</title><path class="per-file" d="M150 262h397.76892120499997a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-397.76892120499997z"/></g>
+<text class="value" x="557.768921205" y="274">6.0 s</text>
+<g><title>NestJS 11.2.12, RunWarm pool: 3.6 s</title><path class="pooled" d="M150 280h241.21527129499987a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-241.21527129499987z"/></g>
+<text class="value" x="401.21527129499987" y="292">3.6 s</text>
+<line class="axis" x1="150" x2="150" y1="88" y2="296"/>
+</svg>

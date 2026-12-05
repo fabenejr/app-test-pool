@@ -7,10 +7,15 @@ import { parseArgs } from 'node:util'
 const metrics = {
   wall: { label: 'Median wall time', unit: 's', value: summary => summary.medianWallMs / 1000 },
   cpu: { label: 'Median CPU time', unit: 's', value: summary => summary.resources?.medianCpuSeconds },
+  memory: {
+    label: 'Median peak memory',
+    unit: 'MiB',
+    value: summary => summary.resources && summary.resources.medianPeakTreePssKiB / 1024,
+  },
 }
 // Colour follows the mode in every chart. Validated as a categorical set in
 // light and dark mode (all pairs, CVD and normal vision).
-const modes = [
+const allModes = [
   { id: 'per-case', label: 'New app per case', light: '#00b894', dark: '#00a888' },
   { id: 'per-file', label: 'New app per file', light: '#f47230', dark: '#e76624' },
   { id: 'pooled', label: 'RunWarm pool', light: '#257de0', dark: '#338ced' },
@@ -33,6 +38,9 @@ if (!values.title || !values.out || positionals.length === 0) {
 
 const escape = text => String(text).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char])
 const results = await Promise.all(positionals.map(async file => JSON.parse(await readFile(file, 'utf8'))))
+// Only the modes every result measured, such as per-case and pooled for the stress suite.
+const modes = allModes.filter(mode => results.every(result => result.summary.some(summary => summary.mode === mode.id)))
+if (modes.length === 0) throw new Error('The result files share no execution mode')
 const groups = results.map(result => ({
   name: result.framework.name + ' ' + result.framework.version,
   bars: modes.map(mode => {
@@ -53,10 +61,12 @@ const plotWidth = width - left - right
 const groupHeight = modes.length * barHeight + (modes.length - 1) * barGap
 const height = top + groups.length * groupHeight + (groups.length - 1) * groupGap + 44
 const max = Math.max(...groups.flatMap(group => group.bars.map(bar => bar.value)))
-const step = [0.5, 1, 2, 5, 10, 20, 50].find(candidate => max / candidate <= 6)
+// The smallest 1, 2 or 5 times a power of ten that needs at most 6 grid steps.
+const magnitude = 10 ** Math.floor(Math.log10(max / 6))
+const step = [1, 2, 5, 10].map(factor => factor * magnitude).find(candidate => max / candidate <= 6)
 const axisMax = Math.ceil(max / step) * step
 const x = value => left + (value / axisMax) * plotWidth
-const format = value => value.toFixed(1) + ' ' + metric.unit
+const format = value => value.toFixed(value >= 100 ? 0 : 1) + ' ' + metric.unit
 
 // A bar whose right end is rounded and whose baseline end is square.
 function bar(x0, y, w, h, fill) {
@@ -70,7 +80,7 @@ for (let value = 0; value <= axisMax + 1e-9; value += step) ticks.push(value)
 const plotBottom = height - 44
 for (const value of ticks) {
   parts.push(`<line class="grid" x1="${x(value)}" x2="${x(value)}" y1="${top - 8}" y2="${plotBottom}"/>`)
-  parts.push(`<text class="tick" x="${x(value)}" y="${plotBottom + 18}" text-anchor="middle">${escape(value + ' ' + metric.unit)}</text>`)
+  parts.push(`<text class="tick" x="${x(value)}" y="${plotBottom + 18}" text-anchor="middle">${escape(+value.toFixed(6) + ' ' + metric.unit)}</text>`)
 }
 let y = top
 for (const group of groups) {

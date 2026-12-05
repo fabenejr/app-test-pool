@@ -1,7 +1,7 @@
 import t from 'tap'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
-import { withApp } from 'app-test-pool'
+import { withApp } from 'runwarm'
 
 t.test('disconnect releases a poisoned lease', async t => {
   const child = fork(new URL('./abandon.js', import.meta.url), {

@@ -19,7 +19,7 @@ async function main(args) {
       help: { type: 'boolean' },
     },
   })
-  const usage = 'Usage: app-test-pool --profile ./profile.js [--workers 2] [--metrics] -- [tap arguments]'
+  const usage = 'Usage: runwarm --profile ./profile.js [--workers 2] [--metrics] -- [tap arguments]'
   if (values.help) { console.log(usage); return 0 }
   const size = Number(values.workers)
   if (!values.profile || !Number.isSafeInteger(size) || size < 1) throw new Error(usage)

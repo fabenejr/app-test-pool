@@ -1,5 +1,5 @@
 import Fastify from 'fastify'
-import { defineAppProfile } from 'app-test-pool'
+import { defineAppProfile } from 'runwarm'
 
 export default defineAppProfile({
   async start() {

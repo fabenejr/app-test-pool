@@ -1,5 +1,5 @@
 import t from 'tap'
-import { withApp } from 'app-test-pool'
+import { withApp } from 'runwarm'
 
 t.test('two independent leases can overlap', async t => {
   const firstReady = Promise.withResolvers()

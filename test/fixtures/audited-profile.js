@@ -1,5 +1,5 @@
 import { appendFile } from 'node:fs/promises'
-import { defineAppProfile } from 'app-test-pool'
+import { defineAppProfile } from 'runwarm'
 import https from '../../examples/https/profile.js'
 import fastify from '../../examples/fastify/profile.js'
 

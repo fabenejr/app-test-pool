@@ -1,7 +1,7 @@
 import { createServer } from 'node:https'
 import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
-import { defineAppProfile } from 'app-test-pool'
+import { defineAppProfile } from 'runwarm'
 
 export default defineAppProfile({
   async start() {

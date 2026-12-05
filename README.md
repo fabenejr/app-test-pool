@@ -29,10 +29,10 @@ When integration tests start the same app in every file, they repeat the work of
 
 ## Quick start
 
-RunWarm needs Node.js 22.12.0 or later and node-tap 21.8.1 or later. It is not on npm yet, so build a tarball from a clone with `npm pack` and install it in your project.
+RunWarm needs Node.js 22.12.0 or later and node-tap 21.8.1 or later. Install the alpha release from npm.
 
 ```sh
-npm install --save-dev ./runwarm-0.1.0-alpha.0.tgz
+npm install --save-dev runwarm@alpha
 npx tap plugin add runwarm/plugin
 npx tap --disable-coverage --app-profile=profile.js
 ```
@@ -125,7 +125,6 @@ npm run --silent benchmark -- --framework fastify --bootstrap-ms 0
 
 RunWarm is an early alpha (`0.1.0-alpha.0`). The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
 
-- Publish the first pre-release to npm.
 - Publish benchmark results for the plugin.
 - Measure a real CI suite with a database-backed profile and background jobs.
 - Collect application coverage and track changed files for `tap --changed`.

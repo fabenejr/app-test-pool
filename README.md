@@ -97,7 +97,7 @@ The coordinator starts workers on demand and queues callers in arrival order whe
 
 Pass `--suite-workers` to reuse both the application and the Node.js process that runs each suite. A shared queue assigns the next file whenever a worker finishes. Each worker runs files sequentially and starts its application on the first reservation. The same application profile and reset hooks apply. A failed bootstrap, preparation or reset fails the affected suite and retires its worker before queued files are assigned to a replacement.
 
-Each file exports a registration function that receives a TAP subtest and a scoped application helper.
+Each file exports a registration function that receives a TAP subtest and a scoped application helper. Save this example as `test/orders.suite.mjs`.
 
 ```js
 export default async function register(t, { withApp }) {
@@ -115,7 +115,7 @@ export default async function register(t, { withApp }) {
 node bin/run.js --suite-workers --profile examples/fastify/profile.js --workers 4 -- test/orders.suite.mjs
 ```
 
-Pass explicit JavaScript suite paths after `--`. The mode emits TAP grouped by worker. Snapshots use `tap-snapshots/workers/` with a file-specific key. Set `TAP_SNAPSHOT=1` to write them. Stacks, globals and imported modules live for the whole worker lifetime, so scope test doubles and reset shared state explicitly. Use the regular runner for suites that rely on TAP CLI discovery, per-file process isolation, existing per-file snapshot keys, coverage or `--changed`. Use `--suite-timeout-ms` to adjust the limit for each suite.
+Pass explicit JavaScript suite paths after `--`. The mode emits TAP grouped by worker. Snapshots use `tap-snapshots/workers/` with a file-specific key. Set `TAP_SNAPSHOT=1` to write them. Globals and imported module state persist for the whole worker lifetime, so scope test doubles and reset shared state explicitly. Use the regular runner for suites that rely on TAP CLI discovery, per-file process isolation, existing per-file snapshot keys, coverage or `--changed`. Use `--suite-timeout-ms` to adjust the limit for each suite.
 
 ## Status and roadmap
 
@@ -200,6 +200,24 @@ npm run --silent benchmark -- --framework nestjs --files 1000 --cases 1 --rounds
 ```
 
 Use **Application pool benchmark → Run workflow → stress** to run all three workloads on GitHub Actions. The 10- and 100-file results report the median of three rounds. The 1,000-file result records one round. Each job saves its JSON report as an artifact.
+
+### Benchmarking reusable test processes
+
+Use **Application pool benchmark → Run workflow → suite-workers** to compare eight application workers with eight workers that also execute the tests. Both modes use real HTTP requests, one NestJS case per file, the same fixture and reset hook, and up to eight concurrent cases. The test-process count covers the processes that execute cases. CPU time and peak memory cover the full process tree, including the coordinator.
+
+Each cell shows **application pool / suite workers**. The 100-file result is the median of three rounds. The 1,000-file result is one round.
+
+| Files | Test processes | App starts | Wall time | CPU time | Peak memory (PSS) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 100 / 8 | 8 / 8 | 50.57 / 2.87 s | 164.24 / 9.64 s | 1,927 / 645 MiB |
+| 1,000 | 1,000 / 8 | 7 / 8 | 396.34 / 5.34 s | 1302.98 / 17.80 s | 1,970 / 992 MiB |
+
+The 1,000-file run completed all cases and reset the application after each one. The fixture uses an in-memory order store and performs three HTTP requests per case. Its timings show process and module startup costs for small cases. Suites that spend more time in a database, queue or external service will have a different balance. [Suite-worker benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47522134303)
+
+```sh
+npm run --silent benchmark -- --framework nestjs --files 100 --cases 1 --rounds 3 \
+  --jobs 8 --workers 8 --bootstrap-ms 0 --mode pooled --mode suite-workers --resources --timeout-seconds 900
+```
 
 For an existing suite, pass `--metrics` before the `--` separator. The CLI writes one line starting with `app-test-pool metrics: ` to stderr after shutdown. The JSON report includes total duration, workers started, completed bootstrap hooks, time waiting to acquire a slot, reset round-trip time and the highest peak RSS reported by any individual application process. The local baselines include the TAP test process in their RSS because they start the application in that process. Compare the figures as per-process measurements. The workflow saves a benchmark report for Linux and Windows.
 

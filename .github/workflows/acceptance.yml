@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/FUNDING.yml', 'LICENSE']
+  # The Prepare release workflow starts this run for the release pull request it opens, because pull requests
+  # opened with the workflow token do not trigger workflows.
+  workflow_dispatch:
 
 # A new push to the same pull request replaces the run in progress.
 concurrency:

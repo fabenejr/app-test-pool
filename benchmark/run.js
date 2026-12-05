@@ -5,10 +5,12 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
+import { getBenchmarkFramework } from './frameworks.js'
 
 const exec = promisify(execFile)
 const { values } = parseArgs({
   options: {
+    framework: { type: 'string', default: 'fastify' },
     files: { type: 'string', default: '6' },
     cases: { type: 'string', default: '4' },
     rounds: { type: 'string', default: '3' },
@@ -17,7 +19,9 @@ const { values } = parseArgs({
     'bootstrap-ms': { type: 'string', default: '150' },
   },
 })
-const settings = Object.fromEntries(Object.entries(values).map(([key, value]) => {
+const { framework: frameworkId, ...numericOptions } = values
+const framework = getBenchmarkFramework(frameworkId)
+const settings = Object.fromEntries(Object.entries(numericOptions).map(([key, value]) => {
   const number = Number(value)
   if (!Number.isSafeInteger(number) || number < (key === 'bootstrap-ms' ? 0 : 1)) {
     throw new Error('Invalid --' + key + ' value: ' + value)
@@ -56,6 +60,7 @@ async function measure(cwd, files, mode) {
     : [tapCLI, ...tapArgs]
   const env = {
     ...process.env,
+    BENCHMARK_FRAMEWORK: frameworkId,
     BENCHMARK_MODE: mode,
     BENCHMARK_CASES: String(settings.cases),
     BENCHMARK_BOOTSTRAP_MS: String(settings['bootstrap-ms']),
@@ -64,7 +69,7 @@ async function measure(cwd, files, mode) {
   delete env.TAP
   const startedAt = performance.now()
   const { stderr } = await exec(process.execPath, args, { cwd, env, timeout: 120_000 }).catch(error => {
-    throw new Error(mode + ' benchmark failed\n' + error.stdout + '\n' + error.stderr, { cause: error })
+    throw new Error(framework.name + ' ' + mode + ' benchmark failed\n' + error.stdout + '\n' + error.stderr, { cause: error })
   })
   const wallMs = performance.now() - startedAt
   if (pooled) {
@@ -116,6 +121,11 @@ try {
     }
   })
   console.log(JSON.stringify({
+    framework: {
+      id: frameworkId,
+      name: framework.name,
+      version: require(framework.packageName + '/package.json').version,
+    },
     settings, node: process.version, tap: require(tapManifest).version, platform: process.platform, summary, runs,
   }, null, 2))
 } finally {

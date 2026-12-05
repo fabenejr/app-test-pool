@@ -1,0 +1,97 @@
+name: Prepare release
+
+# Opens the release pull request: bumps the version and turns the changelog's "Unreleased" section into the section
+# of the new version. Merging that pull request creates the GitHub release and stages the package on npm.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        type: choice
+        description: Version increment
+        default: minor
+        options: [patch, minor, major, prerelease, prepatch, preminor, premajor]
+      preid:
+        type: choice
+        description: Pre-release identifier, for the pre* increments
+        default: beta
+        options: [alpha, beta, rc]
+      version:
+        type: string
+        description: Exact version instead of an increment (optional), such as 1.0.0-rc.1
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Push the release branch, open the pull request and start its acceptance run.
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Bump the version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          PREID: ${{ inputs.preid }}
+          EXACT: ${{ inputs.version }}
+        run: |
+          increment=${EXACT:-$BUMP}
+          npx --yes --package npm@11.19.1 -- npm version "$increment" --preid "$PREID" --no-git-tag-version --ignore-scripts > /dev/null
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "branch=chore/release-$version" >> "$GITHUB_OUTPUT"
+      - name: Move the Unreleased changelog entries into the release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs"
+            const version = process.env.VERSION
+            const text = readFileSync("CHANGELOG.md", "utf8")
+            const start = text.indexOf("\n## Unreleased\n")
+            if (start < 0) throw new Error("CHANGELOG.md has no \"## Unreleased\" section")
+            const bodyStart = start + "\n## Unreleased\n".length
+            const next = text.indexOf("\n## ", bodyStart)
+            const body = text.slice(bodyStart, next < 0 ? undefined : next)
+            if (!body.trim()) throw new Error("The Unreleased section of CHANGELOG.md is empty")
+            if (text.includes("\n## " + version + "\n")) throw new Error("CHANGELOG.md already has a section for " + version)
+            writeFileSync("CHANGELOG.md", text.slice(0, start) + "\n## " + version + "\n" + text.slice(bodyStart))
+            writeFileSync(process.env.RUNNER_TEMP + "/notes.md", body.trim() + "\n")
+          '
+      - name: Open the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            echo "::error::Branch $BRANCH already exists"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "chore(release): prepare $VERSION"
+          git push origin "$BRANCH"
+          {
+            echo "Prepared by the Prepare release workflow. Merging this pull request creates the GitHub release v$VERSION and stages the package on npm, where a maintainer approves it with 2FA."
+            echo
+            echo "## Release notes"
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$BRANCH" --title "chore(release): prepare $VERSION" --body-file "$RUNNER_TEMP/body.md"
+          # Pull requests opened with the workflow token do not trigger workflows, so the acceptance run starts here.
+          gh workflow run acceptance.yml --ref "$BRANCH"

@@ -1,7 +1,13 @@
 name: Publish to npm
 
-# Stages the release through npm trusted publishing. A maintainer approves it with 2FA on npm before it goes public.
+# Merging a pull request titled "chore(release): prepare <version>" creates the GitHub release v<version> from the
+# changelog and stages the package. A release created by hand also stages it. Staging goes through npm trusted
+# publishing, so this file name must stay the one configured on npm. A maintainer approves the staged version with
+# 2FA on npm before it goes public.
 on:
+  pull_request:
+    types: [closed]
+    branches: [main]
   release:
     types: [published]
 
@@ -9,7 +15,66 @@ permissions:
   contents: read
 
 jobs:
+  release:
+    name: Create the GitHub release
+    # Only merged release pull requests from this repository. Fork pull requests never get here.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.title, 'chore(release): prepare ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      sha: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${PR_TITLE#chore(release): prepare }" != "$version" ]; then
+            echo "::error::The pull request title names a different version than package.json ($version)"
+            exit 1
+          fi
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release $tag already exists"
+            exit 1
+          fi
+          # The release notes are the changelog section of this version, without its heading.
+          awk -v heading="## $version" '$0 == heading { found = 1; next } found && /^## / { exit } found { print }' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          prerelease=false
+          flags=()
+          case "$version" in
+            *-*) prerelease=true; flags=(--prerelease) ;;
+          esac
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$MERGE_SHA" --title "$tag" --notes-file notes.md "${flags[@]}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
   publish:
+    name: Stage on npm
+    needs: release
+    # A release created with the workflow token does not start other workflows, so this job runs after the release
+    # job above, or on its own for a release created by hand.
+    if: >-
+      always() &&
+      (github.event_name == 'release' || needs.release.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -18,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.event_name == 'release' && github.ref || needs.release.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -26,8 +92,8 @@ jobs:
           package-manager-cache: false
       - name: Check that the release matches package.json
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || needs.release.outputs.tag }}
+          RELEASE_PRERELEASE: ${{ github.event_name == 'release' && format('{0}', github.event.release.prerelease) || needs.release.outputs.prerelease }}
         run: |
           version=$(node -p "require('./package.json').version")
           if [ "$RELEASE_TAG" != "v$version" ]; then

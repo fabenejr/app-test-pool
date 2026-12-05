@@ -2,3 +2,4 @@ node_modules/
 .tap/
 coverage/
 *.log
+/.benchmark-*/

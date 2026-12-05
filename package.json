@@ -25,7 +25,8 @@
     "app-test-pool": "./bin/run.js"
   },
   "scripts": {
-    "test": "node --test test/acceptance.test.js"
+    "test": "node --test test/acceptance.test.js",
+    "benchmark": "node benchmark/run.js"
   },
   "peerDependencies": {
     "tap": "^21.8.1"

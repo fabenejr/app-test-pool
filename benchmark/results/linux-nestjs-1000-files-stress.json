@@ -1,0 +1,109 @@
+{
+  "framework": {
+    "id": "nestjs",
+    "name": "NestJS",
+    "version": "11.2.12"
+  },
+  "settings": {
+    "files": 1000,
+    "cases": 1,
+    "rounds": 1,
+    "jobs": 8,
+    "workers": 8,
+    "bootstrap-ms": 0,
+    "timeout-seconds": 900
+  },
+  "node": "v24.22.3",
+  "tap": "21.8.1",
+  "platform": "linux",
+  "summary": [
+    {
+      "mode": "per-case",
+      "medianWallMs": 622682.491166,
+      "medianBootstraps": 1000,
+      "medianTestProcesses": 1000,
+      "medianBootstrapTotalMs": 99279.02227200002,
+      "medianQueueWaitTotalMs": null,
+      "medianResetTotalMs": 136.21455000000014,
+      "maxAppProcessRssKiB": 326140,
+      "resources": {
+        "medianCpuSeconds": 2123.55,
+        "medianPeakTreePssKiB": 1972495
+      }
+    },
+    {
+      "mode": "pooled",
+      "medianWallMs": 464131.8315360001,
+      "medianBootstraps": 8,
+      "medianTestProcesses": 1000,
+      "medianBootstrapTotalMs": 814.632774,
+      "medianQueueWaitTotalMs": 18.496802001198375,
+      "medianResetTotalMs": 2365.867718999675,
+      "maxAppProcessRssKiB": 98892,
+      "resources": {
+        "medianCpuSeconds": 1559.44,
+        "medianPeakTreePssKiB": 2038417
+      }
+    }
+  ],
+  "runs": [
+    {
+      "round": 1,
+      "mode": "per-case",
+      "wallMs": 622682.491166,
+      "testProcesses": 1000,
+      "resources": {
+        "cpuUserSeconds": 1836.02,
+        "cpuSystemSeconds": 287.53,
+        "cpuSeconds": 2123.55,
+        "peakTreePssKiB": 1972495,
+        "memorySamples": 3280,
+        "sampleIntervalMs": 100
+      },
+      "bootstrap": {
+        "count": 1000,
+        "totalMs": 99279.02227200002,
+        "maxMs": 188.7126449999996
+      },
+      "reset": {
+        "count": 1000,
+        "totalMs": 136.21455000000014,
+        "maxMs": 17.206025999999838
+      },
+      "maxAppProcessRssKiB": 326140
+    },
+    {
+      "round": 1,
+      "mode": "pooled",
+      "wallMs": 464131.8315360001,
+      "testProcesses": 1000,
+      "resources": {
+        "cpuUserSeconds": 1320.78,
+        "cpuSystemSeconds": 238.66,
+        "cpuSeconds": 1559.44,
+        "peakTreePssKiB": 2038417,
+        "memorySamples": 2320,
+        "sampleIntervalMs": 100
+      },
+      "version": 1,
+      "durationMs": 463508.80559,
+      "workersStarted": 8,
+      "maxAppProcessRssKiB": 98892,
+      "bootstrap": {
+        "count": 8,
+        "totalMs": 814.632774,
+        "maxMs": 177.64037699999994
+      },
+      "queueWait": {
+        "count": 1000,
+        "totalMs": 18.496802001198375,
+        "maxMs": 0.28491800000483636
+      },
+      "reset": {
+        "count": 1000,
+        "totalMs": 2365.867718999675,
+        "maxMs": 93.56780600000639
+      }
+    }
+  ]
+}

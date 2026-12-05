@@ -23,6 +23,11 @@ export const config = {
     type: 'boolean',
     description: 'Print pool metrics to stderr when the run ends',
   },
+  'app-timeout': {
+    type: 'number',
+    default: 30,
+    description: 'Seconds each profile hook may take before its worker is discarded',
+  },
 }
 
 function host(t) {
@@ -30,6 +35,11 @@ function host(t) {
   if (!profile) return
   const size = Number(process.env.TAP_APP_WORKERS || 1)
   if (!Number.isSafeInteger(size) || size < 1) throw new Error('app-workers must be a positive integer')
+  const timeoutMs = Number(process.env.TAP_APP_TIMEOUT || 30) * 1000
+  // setTimeout() treats delays above 2^31 - 1 ms as 1 ms.
+  if (!(timeoutMs > 0 && timeoutMs <= 2_147_483_647)) {
+    throw new Error('app-timeout must be a positive number of seconds up to 2147483')
+  }
   const file = resolve(profile)
   if (!statSync(file, { throwIfNoEntry: false })?.isFile()) {
     throw new Error('app-profile not found: ' + file)
@@ -44,7 +54,7 @@ function host(t) {
   process.env.RUNWARM_SOCKET = path
   process.env.RUNWARM_TOKEN = token
 
-  const pool = startCoordinator(pathToFileURL(file).href, size, metrics, { path, token })
+  const pool = startCoordinator(pathToFileURL(file).href, size, metrics, { path, token, timeoutMs })
   // Reported from the teardown below.
   pool.catch(() => {})
 
@@ -59,11 +69,23 @@ function host(t) {
   }))
 }
 
+// The test file followed by the names of the test and its parents, so cases with
+// the same name in different files stay apart. tap's own fullname also includes
+// the name of the root test, which is always "TAP".
+function caseName(test) {
+  const names = []
+  let root = test
+  for (; root.parent; root = root.parent) names.unshift(root.name)
+  const suffix = ' > ' + root.name
+  const file = root.fullname.endsWith(suffix) ? root.fullname.slice(0, -suffix.length) : root.fullname
+  return [file, ...names].join(' > ')
+}
+
 export function plugin(t, opts) {
   if (opts?.context === Symbol.for('tap.isRunner')) host(t)
   return {
     withApp(run) {
-      return withApp(t.t.name, run)
+      return withApp(caseName(t.t), run)
     },
   }
 }

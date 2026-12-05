@@ -51,7 +51,7 @@ t.test('a new customer has no orders', t => t.withApp(async ({ url }) => {
 }))
 ```
 
-Await all requests and background operations owned by the test before the callback returns. The callback also receives a `workerId` for diagnostics. The case name passed to the profile hooks is the name of `t`. Outside a `t`, or to name the case yourself, import `withApp(caseName, callback)` from `runwarm`.
+Await all requests and background operations owned by the test before the callback returns. The callback also receives a `workerId` for diagnostics. The case name passed to the profile hooks is the full name of `t`, which starts with the test file and includes the parent tests, such as `test/orders.test.js > checkout > pays by card`. Outside a `t`, or to name the case yourself, import `withApp(caseName, callback)` from `runwarm`.
 
 ## Options
 
@@ -62,6 +62,7 @@ Pass them on the command line or set them in `.taprc`.
 | `app-profile` | none | Module whose default export is the application profile. The plugin stays idle without it |
 | `app-workers` | `1` | Maximum number of running applications |
 | `app-metrics` | off | Write one `runwarm metrics: {...}` JSON line to stderr when the run ends |
+| `app-timeout` | `30` | Seconds each profile hook may take, including `start`. A worker that runs over is discarded |
 
 ```yaml
 app-profile: test/profile.js
@@ -76,6 +77,8 @@ The metrics report includes total duration, workers started, completed bootstrap
 ## Define an application profile
 
 Export the result of `defineAppProfile` as the default export of the module named by `app-profile`. The pool loads one profile per run. The repository includes working profiles for [Fastify](examples/fastify/profile.js), [Express](examples/express/profile.js), [NestJS](examples/nestjs/profile.js), and [Node.js HTTPS](examples/https/profile.js).
+
+The application runs in a plain Node.js process, without the loaders tap adds to test files. A TypeScript profile (`profile.ts`) works on Node.js 22.18.0 or later, which strips types by default. On older versions, or for syntax that type stripping does not support, compile the profile first or pass a loader through `NODE_OPTIONS`.
 
 | Hook | Responsibility |
 | --- | --- |
@@ -96,7 +99,7 @@ The HTTPS example reads PEM files from `EXAMPLE_TLS_CERT` and `EXAMPLE_TLS_KEY`.
 4. The test sends HTTP or HTTPS requests straight to the application.
 5. On release, the worker resets the application and takes the next case.
 
-The runner listens on a Unix socket in a private temporary directory, or on a named pipe on Windows, with a random token for each run. Workers start on demand and callers queue in arrival order when all are busy. Test requests go directly to the application. If preparation or reset fails, or the client disconnects during a reservation, the coordinator discards the affected worker. Lifecycle commands time out after 30 seconds.
+The runner listens on a Unix socket in a private temporary directory, or on a named pipe on Windows, with a random token for each run. Workers start on demand and callers queue in arrival order when all are busy. Test requests go directly to the application. If preparation or reset fails, or the client disconnects during a reservation, the coordinator runs the worker's `stop` hook while it still responds and then discards it. Lifecycle commands time out after `app-timeout` seconds. A worker that times out is discarded without `stop`. Application workers do not inherit the pool's socket address and token.
 
 ## Limitations
 

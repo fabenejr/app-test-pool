@@ -3,8 +3,8 @@ import { once } from 'node:events'
 import { Pool } from './pool.js'
 import { messages, receive, send } from './protocol.js'
 
-export async function startCoordinator(profileURL, size, metrics, { path, token }) {
-  const pool = new Pool(profileURL, size, metrics)
+export async function startCoordinator(profileURL, size, metrics, { path, token, timeoutMs }) {
+  const pool = new Pool(profileURL, size, metrics, timeoutMs)
   const sessions = new Set()
   const sockets = new Set()
 
@@ -20,7 +20,7 @@ export async function startCoordinator(profileURL, size, metrics, { path, token 
       socket.setTimeout(5000, () => socket.destroy())
       const hello = await receive(stream)
       if (hello.token !== token) throw new Error('Invalid session')
-      if (typeof hello.caseName !== 'string' || hello.caseName.length > 1024) {
+      if (typeof hello.caseName !== 'string' || hello.caseName.length > 4096) {
         throw new Error('Invalid test case name')
       }
       socket.setTimeout(0)
@@ -42,7 +42,8 @@ export async function startCoordinator(profileURL, size, metrics, { path, token 
       send(socket, { ok: true })
     } catch (error) {
       if (slot?.worker) {
-        await slot.worker.discard()
+        // The case already failed with the original error, so a failed stop is not reported.
+        await slot.worker.retire().catch(() => {})
         slot.worker = null
       }
       if (!socket.destroyed && socket.writable) send(socket, { error: error.message })
@@ -68,8 +69,11 @@ export async function startCoordinator(profileURL, size, metrics, { path, token 
       const closed = new Promise(resolve => server.close(resolve))
       for (const socket of sockets) socket.destroy()
       await Promise.allSettled(sessions)
-      await pool.close()
-      await closed
+      try {
+        await pool.close()
+      } finally {
+        await closed
+      }
     },
   }
 }

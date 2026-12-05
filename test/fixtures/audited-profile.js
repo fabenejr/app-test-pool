@@ -10,7 +10,9 @@ async function record(event, context) {
 
 export default defineAppProfile({
   async start(context) {
-    await record('start', context)
+    // Application workers must not see the pool's session credentials.
+    const sessionEnv = 'RUNWARM_SOCKET' in process.env || 'RUNWARM_TOKEN' in process.env
+    await record('start', { ...context, sessionEnv })
     return profile.start(context)
   },
   async prepare(app, context) {

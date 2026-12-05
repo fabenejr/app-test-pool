@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node.js 22.12 or later. From the repository root, run `npm ci` to install the locked dependencies and `npm test` to run the acceptance suite.
+Use Node.js 22.12.0 or later and npm 11. From the repository root, run `npm ci` to install the locked dependencies and `npm test` to run the acceptance suite. If your Node.js installation ships with npm 10, run `npx --yes --package npm@11.19.1 -- npm ci`.
 
 For changes to the worker lifecycle, include an acceptance test that exercises the public CLI or `withApp`. The fixtures under `test/fixtures/` run as real node-tap files. Include the relevant OS, Node.js version and reproduction steps when reporting a bug.
 

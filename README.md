@@ -29,7 +29,7 @@ Any Node.js HTTP or HTTPS application can use the same lifecycle hooks. See [Qui
 
 ## Quick start
 
-Clone the repository and run the acceptance suite with Node.js 22.12.0 or later.
+Clone the repository and run the acceptance suite with Node.js 22.12.0 or later and npm 11. If your Node.js installation ships with npm 10, use `npx --yes --package npm@11.19.1 -- npm ci` to install the locked dependencies.
 
 ```sh
 git clone https://github.com/fabenejr/runwarm.git

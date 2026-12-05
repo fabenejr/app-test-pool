@@ -6,11 +6,13 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 import { getBenchmarkFramework } from './frameworks.js'
+import { measureResources } from './resources.js'
 
 const exec = promisify(execFile)
 const { values } = parseArgs({
   options: {
     framework: { type: 'string', default: 'fastify' },
+    resources: { type: 'boolean', default: false },
     files: { type: 'string', default: '6' },
     cases: { type: 'string', default: '4' },
     rounds: { type: 'string', default: '3' },
@@ -19,7 +21,8 @@ const { values } = parseArgs({
     'bootstrap-ms': { type: 'string', default: '150' },
   },
 })
-const { framework: frameworkId, ...numericOptions } = values
+const { framework: frameworkId, resources: collectResources, ...numericOptions } = values
+if (collectResources && process.platform !== 'linux') throw new Error('--resources requires Linux')
 const framework = getBenchmarkFramework(frameworkId)
 const settings = Object.fromEntries(Object.entries(numericOptions).map(([key, value]) => {
   const number = Number(value)
@@ -68,10 +71,14 @@ async function measure(cwd, files, mode) {
   delete env.NODE_TEST_CONTEXT
   delete env.TAP
   const startedAt = performance.now()
-  const { stderr } = await exec(process.execPath, args, { cwd, env, timeout: 120_000 }).catch(error => {
-    throw new Error(framework.name + ' ' + mode + ' benchmark failed\n' + error.stdout + '\n' + error.stderr, { cause: error })
+  const execute = collectResources ? measureResources : exec
+  const execution = await execute(process.execPath, args, { cwd, env, timeout: 120_000 }).catch(error => {
+    const details = [error.message, error.stdout, error.stderr].filter(Boolean).join('\n')
+    throw new Error(framework.name + ' ' + mode + ' benchmark failed\n' + details, { cause: error })
   })
-  const wallMs = performance.now() - startedAt
+  const { stderr, wallMs = performance.now() - startedAt } = execution
+  const run = { mode, wallMs }
+  if (execution.resources) run.resources = execution.resources
   if (pooled) {
     const line = stderr.split(/\r?\n/).find(line => line.startsWith(metricPrefix))
     assert.ok(line, 'Missing pool metrics')
@@ -80,7 +87,7 @@ async function measure(cwd, files, mode) {
     assert.equal(metrics.workersStarted, metrics.bootstrap.count)
     assert.equal(metrics.queueWait.count, settings.files * settings.cases)
     assert.equal(metrics.reset.count, settings.files * settings.cases)
-    return { mode, wallMs, ...metrics }
+    return { ...run, ...metrics }
   }
 
   const samples = await Promise.all(files.map(async (_, index) =>
@@ -90,7 +97,7 @@ async function measure(cwd, files, mode) {
   assert.equal(bootstrap.count, mode === 'per-file' ? settings.files : settings.files * settings.cases)
   assert.equal(reset.count, settings.files * settings.cases)
   return {
-    mode, wallMs, bootstrap, reset,
+    ...run, bootstrap, reset,
     maxAppProcessRssKiB: Math.max(...samples.map(sample => sample.maxAppProcessRssKiB)),
   }
 }
@@ -110,6 +117,10 @@ try {
   }
   const summary = modes.map(mode => {
     const samples = runs.filter(run => run.mode === mode)
+    const resources = collectResources ? {
+      medianCpuSeconds: median(samples.map(run => run.resources.cpuSeconds)),
+      medianPeakTreePssKiB: median(samples.map(run => run.resources.peakTreePssKiB)),
+    } : undefined
     return {
       mode,
       medianWallMs: median(samples.map(run => run.wallMs)),
@@ -118,6 +129,7 @@ try {
       medianQueueWaitTotalMs: mode === 'pooled' ? median(samples.map(run => run.queueWait.totalMs)) : null,
       medianResetTotalMs: median(samples.map(run => run.reset.totalMs)),
       maxAppProcessRssKiB: Math.max(...samples.map(run => run.maxAppProcessRssKiB)),
+      resources,
     }
   })
   console.log(JSON.stringify({

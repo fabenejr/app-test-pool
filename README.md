@@ -21,9 +21,9 @@
 
 When integration tests start the same app in every file, they repeat the work of loading routes, opening connections and preparing dependencies. **RunWarm starts a bounded set of Node.js application workers and lends one to each test case.** The application profile restores clean state between cases while the worker stays running. node-tap still runs each test file in its own process and reports its assertions and snapshots.
 
-| <a href="https://nodejs.org/"><img src="https://nodejs.org/static/logos/nodejsHex.svg" alt="Node.js" width="46"></a> | <a href="https://tapjs.org/"><img src="https://tapjs.org/static/small-logo.png" alt="node-tap" width="60"></a> | <a href="https://fastify.dev/"><img src="https://raw.githubusercontent.com/fastify/graphics/ffb988b8d5c74737c3a540c8ab0e0912a10ac8f6/fastify-landscape-outlined.svg" alt="Fastify" width="105"></a> |
+| <a href="https://nodejs.org/"><img src="https://nodejs.org/static/logos/nodejsHex.svg" alt="Node.js" width="46"></a> | <a href="https://tapjs.org/"><img src="https://tapjs.org/static/small-logo.png" alt="node-tap" width="60"></a> | <a href="https://fastify.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fastify/graphics/404681d6b4c357bdfff529a389593011ed40532c/fastify-white-landscape.svg"><img src="https://raw.githubusercontent.com/fastify/graphics/404681d6b4c357bdfff529a389593011ed40532c/fastify-landscape.svg" alt="Fastify" width="150"></picture></a> |
 | :---: | :---: | :---: |
-| **Node.js**<br>Runs the pool and application workers. | **node-tap**<br>Runs test files and reports results. | **Fastify**<br>Powers the example and benchmark. |
+| **Node.js**<br>Runs the pool and application workers. | **node-tap**<br>Runs test files and reports results. | **Fastify**<br>Powers the Quick start example. |
 
 Any Node.js HTTP or HTTPS application can use the same lifecycle hooks. See [Quick start](#quick-start) or [Define an application profile](#define-an-application-profile).
 
@@ -65,7 +65,7 @@ Await all requests and background operations owned by the test before its callba
 
 ## Define an application profile
 
-Export the result of `defineAppProfile` as the default export of the module passed to `--profile`. The pool loads one profile per run. The repository includes working profiles for [Fastify](examples/fastify/profile.js) and [Node.js HTTPS](examples/https/profile.js).
+Export the result of `defineAppProfile` as the default export of the module passed to `--profile`. The pool loads one profile per run. The repository includes working profiles for [Fastify](examples/fastify/profile.js), [Express](examples/express/profile.js), [NestJS](examples/nestjs/profile.js), and [Node.js HTTPS](examples/https/profile.js).
 
 | Hook | Responsibility |
 | --- | --- |

@@ -16,18 +16,28 @@ async function main(args) {
       profile: { type: 'string' },
       workers: { type: 'string', default: '1' },
       metrics: { type: 'boolean' },
+      'suite-workers': { type: 'boolean' },
+      'suite-timeout-ms': { type: 'string', default: '30000' },
       help: { type: 'boolean' },
     },
   })
-  const usage = 'Usage: runwarm --profile ./profile.js [--workers 2] [--metrics] -- [tap arguments]'
+  const usage = 'Usage: runwarm --profile ./profile.js [--workers 2] [--metrics] -- [tap arguments]\n' +
+    '       runwarm --suite-workers --profile ./profile.js [--workers 2] [--suite-timeout-ms 30000] -- suite.js ...'
   if (values.help) { console.log(usage); return 0 }
   const size = Number(values.workers)
   if (!values.profile || !Number.isSafeInteger(size) || size < 1) throw new Error(usage)
+  const profileURL = pathToFileURL(resolve(values.profile)).href
+  if (values['suite-workers']) {
+    const timeout = Number(values['suite-timeout-ms'])
+    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2_147_483_647) throw new Error(usage)
+    const { runInSuiteWorkers } = await import('../src/suite-runner.js')
+    return runInSuiteWorkers(profileURL, args.slice(separator < 0 ? args.length : separator + 1), size, timeout, values.metrics)
+  }
   const require = createRequire(import.meta.url)
   const tapManifest = require.resolve('tap/package.json', { paths: [process.cwd(), import.meta.dirname] })
   const tapCLI = resolve(dirname(tapManifest), require(tapManifest).bin.tap)
   const metrics = values.metrics ? createRunMetrics() : undefined
-  const pool = await startCoordinator(pathToFileURL(resolve(values.profile)).href, size, metrics)
+  const pool = await startCoordinator(profileURL, size, metrics)
   const runner = spawn(process.execPath, [tapCLI, ...(separator < 0 ? [] : args.slice(separator + 1))], {
     stdio: 'inherit', env: { ...process.env, ...pool.env },
   })

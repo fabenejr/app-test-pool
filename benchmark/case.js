@@ -3,9 +3,27 @@ import { writeFile } from 'node:fs/promises'
 import t from 'tap'
 import { withApp } from 'runwarm'
 
+export async function registerOrders(suite, { withApp }) {
+  const cases = Number(process.env.BENCHMARK_CASES)
+  for (let index = 1; index <= cases; index++) {
+    await suite.test('order ' + index, async test => {
+      await withApp(test.name, async ({ url }) => {
+        const endpoint = new URL('/orders', url)
+        const initial = await fetch(endpoint)
+        test.equal(initial.status, 200)
+        test.same(await initial.json(), [])
+        const created = await fetch(endpoint, { method: 'POST' })
+        test.equal(created.status, 200)
+        test.same(await created.json(), { id: 1 })
+        const final = await fetch(endpoint)
+        test.same(await final.json(), [{ id: 1 }])
+      })
+    })
+  }
+}
+
 export async function runFile(fileIndex) {
   const mode = process.env.BENCHMARK_MODE
-  const cases = Number(process.env.BENCHMARK_CASES)
   const profile = mode === 'pooled' ? undefined : (await import('./profile.js')).default
   const sample = { bootstrap: [], reset: [], maxAppProcessRssKiB: 0 }
   let fileApp
@@ -38,21 +56,7 @@ export async function runFile(fileIndex) {
   if (mode === 'per-file') fileApp = await start()
   const withTestApp = mode === 'pooled' ? withApp : runLocally
   try {
-    for (let index = 1; index <= cases; index++) {
-      await t.test('order ' + index, async test => {
-        await withTestApp(test.name, async ({ url }) => {
-          const endpoint = new URL('/orders', url)
-          const initial = await fetch(endpoint)
-          test.equal(initial.status, 200)
-          test.same(await initial.json(), [])
-          const created = await fetch(endpoint, { method: 'POST' })
-          test.equal(created.status, 200)
-          test.same(await created.json(), { id: 1 })
-          const final = await fetch(endpoint)
-          test.same(await final.json(), [{ id: 1 }])
-        })
-      })
-    }
+    await registerOrders(t, { withApp: withTestApp })
   } finally {
     if (fileApp) await profile.stop(fileApp.app)
     if (mode !== 'pooled') {

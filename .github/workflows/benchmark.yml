@@ -25,13 +25,22 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci
-      - name: Measure the framework without an injected startup delay
+      - name: Measure 24 cases on Linux and Windows
         env:
           BENCHMARK_FRAMEWORK: ${{ matrix.framework }}
-        run: node benchmark/run.js --framework "$env:BENCHMARK_FRAMEWORK" --bootstrap-ms 0 > benchmark-results.json
+          COLLECT_RESOURCES: ${{ runner.os == 'Linux' }}
+        run: |
+          $resourceArgs = @()
+          if ($env:COLLECT_RESOURCES -eq 'true') { $resourceArgs += '--resources' }
+          node benchmark/run.js --framework "$env:BENCHMARK_FRAMEWORK" --bootstrap-ms 0 @resourceArgs > benchmark-results.json
         shell: pwsh
+      - name: Measure 120 cases with Linux resource tracking
+        if: runner.os == 'Linux'
+        env:
+          BENCHMARK_FRAMEWORK: ${{ matrix.framework }}
+        run: node benchmark/run.js --framework "$BENCHMARK_FRAMEWORK" --files 30 --bootstrap-ms 0 --resources > benchmark-scale-results.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: benchmark-${{ matrix.os }}-${{ matrix.framework }}
-          path: benchmark-results.json
+          path: benchmark*-results.json
           if-no-files-found: error

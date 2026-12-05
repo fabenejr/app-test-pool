@@ -101,6 +101,7 @@ export async function runInSuiteWorkers(profileURL, inputs, size, timeout, print
     if (expired) t.fail('Suite worker timed out: ' + file)
     else if (signal) t.fail('Suite worker exited on ' + signal + ': ' + file)
     else if (code && !recycle) t.fail('Suite worker exited with status ' + code + ': ' + file)
-    return recycle
+    // A crashed or timed out worker also needs a replacement for the queued files.
+    return recycle || expired || Boolean(code || signal)
   }
 }

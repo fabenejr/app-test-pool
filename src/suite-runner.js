@@ -1,13 +1,13 @@
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
-import { relative, resolve, sep } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import t from 'tap'
 import { createRunMetrics } from './metrics.js'
 
 export async function runInSuiteWorkers(profileURL, inputs, size, timeout, printMetrics) {
   const files = [...new Set(inputs.map(input => {
     const file = relative(process.cwd(), resolve(input))
-    if (!file || resolve(file) !== resolve(input) || file === '..' || file.startsWith('..' + sep)) {
+    if (!file || isAbsolute(file) || file === '..' || file.startsWith('..' + sep)) {
       throw new Error('Suite files must be inside the working directory: ' + input)
     }
     return file.split(sep).join('/')

@@ -84,6 +84,7 @@ await t.test('suites', async group => {
           await register(suite, { withApp })
         } finally {
           await pending
+          if (poisoned) suite.fail('Application worker could not be reused')
         }
       })
       process.send({ done: true, poisoned, bootstrapMs, resets, maxRssKiB: process.resourceUsage().maxRSS })

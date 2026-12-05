@@ -26,7 +26,7 @@
     "runwarm": "./bin/run.js"
   },
   "scripts": {
-    "test": "node --test test/acceptance.test.js",
+    "test": "node --test test/acceptance.test.js test/suite-workers.test.js",
     "benchmark": "node benchmark/run.js"
   },
   "peerDependencies": {

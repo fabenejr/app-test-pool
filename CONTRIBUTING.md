@@ -15,3 +15,7 @@ Write documentation, commit subjects and pull request descriptions in English. U
 | `docs: explain how to reset application state` | Documentation |
 
 In the pull request, describe the change, the reason for it and how you tested it.
+
+Open a pull request against `main` and wait for the **RunWarm acceptance** check to pass. The acceptance tests run on Linux and Windows. Pull requests are merged with **Rebase and merge** to preserve their commits.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md) in project spaces. Send reports of security vulnerabilities using the private channel in the [security policy](SECURITY.md).

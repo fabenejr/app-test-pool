@@ -93,6 +93,30 @@ flowchart LR
 
 The coordinator starts workers on demand and queues callers in arrival order when all workers are busy. Each reservation uses a dedicated, authenticated control connection. Test requests go directly to the application. If preparation or reset fails, or the client disconnects during a reservation, the coordinator discards the affected worker. Lifecycle commands time out after 30 seconds.
 
+### Experimental suite workers
+
+Pass `--suite-workers` to reuse both the application and the Node.js process that runs each suite. A shared queue assigns the next file whenever a worker finishes. Each worker runs files sequentially and starts its application on the first reservation. The same application profile and reset hooks apply. A failed bootstrap, preparation or reset fails the affected suite and retires its worker before queued files are assigned to a replacement.
+
+Each file exports a registration function that receives a TAP subtest and a scoped application helper.
+
+```js
+export default async function register(t, { withApp }) {
+  await t.test('lists orders', async test => {
+    await withApp(test.name, async ({ url }) => {
+      const response = await fetch(new URL('/orders', url))
+      test.equal(response.status, 200)
+      test.same(await response.json(), [])
+    })
+  })
+}
+```
+
+```sh
+node bin/run.js --suite-workers --profile examples/fastify/profile.js --workers 4 -- test/orders.suite.mjs
+```
+
+Pass explicit JavaScript suite paths after `--`. The mode emits TAP grouped by worker. Snapshots use `tap-snapshots/workers/` with a file-specific key. Set `TAP_SNAPSHOT=1` to write them. Stacks, globals and imported modules live for the whole worker lifetime, so scope test doubles and reset shared state explicitly. Use the regular runner for suites that rely on TAP CLI discovery, per-file process isolation, existing per-file snapshot keys, coverage or `--changed`. Use `--suite-timeout-ms` to adjust the limit for each suite.
+
 ## Status and roadmap
 
 The acceptance suite launches the node-tap CLI and checks worker PIDs, clean state between files, concurrent reservations, failed resets and client disconnections. Coverage for the external application process and dependency tracking for `tap --changed` are still open work.

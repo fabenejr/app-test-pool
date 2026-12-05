@@ -95,7 +95,7 @@ The coordinator starts workers on demand and queues callers in arrival order whe
 
 ### Experimental suite workers
 
-Pass `--suite-workers` to reuse both the application and the Node.js process that runs each suite. A shared queue assigns the next file whenever a worker finishes. Each worker runs files sequentially and starts its application on the first reservation. The same application profile and reset hooks apply. A failed bootstrap, preparation or reset fails the affected suite and retires its worker before queued files are assigned to a replacement.
+Pass `--suite-workers` to reuse both the application and the Node.js process that runs each suite. A shared queue assigns the next file whenever a worker finishes. Each worker runs files sequentially and starts its application on the first reservation. The same application profile and reset hooks apply. A failed bootstrap, preparation or reset, a crash or a suite timeout fails the affected suite and retires its worker before queued files are assigned to a replacement.
 
 Each file exports a registration function that receives a TAP subtest and a scoped application helper. Save this example as `test/orders.suite.mjs`.
 
@@ -180,17 +180,17 @@ npm run --silent benchmark -- --framework nestjs --files 30 --bootstrap-ms 0 --r
 
 The stress suite puts one NestJS case in each TAP file. The cold baseline starts a fresh application for every case. RunWarm reuses a pool of up to eight application workers. In both modes, node-tap still launches one test process per file and runs up to eight files concurrently. Each workload measures both modes on the same GitHub Actions runner without a simulated startup delay.
 
-![Wall time, CPU time and sampled peak memory for 10, 100 and 1,000 TAP files. RunWarm reduces time and CPU as the suite grows. Peak memory stays close across the two modes.](docs/assets/benchmark-stress.png)
+![Wall time, CPU time and sampled peak memory for 10, 100 and 1,000 TAP files. RunWarm uses less wall and CPU time at all three sizes, and the absolute saving grows with the suite. Peak memory stays close across the two modes.](docs/assets/benchmark-stress.png)
 
 Each cell shows **new app per case / RunWarm pool**.
 
 | Test files | Rounds | App starts | Wall time | CPU time | Peak memory (PSS) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 3 | 10 / 4 | 5.49 / 4.82 s | 17.64 / 14.81 s | 1,811 / 1,722 MiB |
-| 100 | 3 | 100 / 8 | 50.98 / 38.30 s | 169.84 / 126.31 s | 1,894 / 1,897 MiB |
-| 1,000 | 1 | 1,000 / 6 | 402.52 / 298.34 s | 1347.21 / 982.93 s | 1,932 / 1,992 MiB |
+| 10 | 3 | 10 / 7 | 7.32 / 6.83 s | 22.35 / 20.16 s | 1,889 / 1,819 MiB |
+| 100 | 3 | 100 / 8 | 49.54 / 37.36 s | 172.03 / 127.13 s | 1,888 / 1,933 MiB |
+| 1,000 | 1 | 1,000 / 8 | 684.99 / 495.23 s | 2280.02 / 1617.76 s | 1,973 / 1,979 MiB |
 
-At 1,000 files, RunWarm used 25.9% less wall time and 27.0% less CPU time. The sampled memory peak was 3.1% higher. The wall-time saving grew from 0.67 seconds at 10 files to 104.18 seconds at 1,000 files, and both modes stayed near 2 GiB of peak memory with concurrency capped at eight TAP jobs. [Stress benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47520278048)
+At 1,000 files, RunWarm used 27.7% less wall time and 29.0% less CPU time. The sampled memory peak was 0.3% higher. The wall-time saving grew from 0.50 seconds at 10 files to 189.76 seconds at 1,000 files, and both modes stayed near 2 GiB of peak memory with concurrency capped at eight TAP jobs. Absolute timings vary between hosted runners, so compare the two modes within a row. [Stress benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47523643292)
 
 Run one workload locally on Linux.
 
@@ -205,14 +205,16 @@ Use **Application pool benchmark → Run workflow → stress** to run all three 
 
 Use **Application pool benchmark → Run workflow → suite-workers** to compare eight application workers with eight workers that also execute the tests. Both modes use real HTTP requests, one NestJS case per file, the same fixture and reset hook, and up to eight concurrent cases. The test-process count covers the processes that execute cases. CPU time and peak memory cover the full process tree, including the coordinator.
 
+![Wall time, CPU time and sampled peak memory for 100 and 1,000 files, comparing the application pool with suite workers. Suite workers are lower on all three measures at both sizes. The exact values follow in the table.](docs/assets/benchmark-suite-workers.png)
+
 Each cell shows **application pool / suite workers**. The 100-file result is the median of three rounds. The 1,000-file result is one round.
 
 | Files | Test processes | App starts | Wall time | CPU time | Peak memory (PSS) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 100 / 8 | 8 / 8 | 50.57 / 2.87 s | 164.24 / 9.64 s | 1,927 / 645 MiB |
-| 1,000 | 1,000 / 8 | 7 / 8 | 396.34 / 5.34 s | 1302.98 / 17.80 s | 1,970 / 992 MiB |
+| 100 | 100 / 8 | 6 / 8 | 43.85 / 2.44 s | 149.59 / 8.32 s | 1,922 / 631 MiB |
+| 1,000 | 1,000 / 8 | 8 / 8 | 410.32 / 5.34 s | 1351.65 / 17.81 s | 2,045 / 975 MiB |
 
-The 1,000-file run completed all cases and reset the application after each one. The fixture uses an in-memory order store and performs three HTTP requests per case. Its timings show process and module startup costs for small cases. Suites that spend more time in a database, queue or external service will have a different balance. [Suite-worker benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47522134303)
+The 1,000-file run completed all cases and reset the application after each one. The fixture uses an in-memory order store and performs three HTTP requests per case. Its timings show process and module startup costs for small cases. Suites that spend more time in a database, queue or external service will have a different balance. [Suite-worker benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47523640489)
 
 ```sh
 npm run --silent benchmark -- --framework nestjs --files 100 --cases 1 --rounds 3 \

@@ -116,13 +116,18 @@ describe('runwarm tap plugin', { skip }, () => {
     const report = JSON.parse(/^runwarm metrics: (.+)$/m.exec(result.stderr)[1])
     assert.equal(report.workersStarted, 1)
     assert.equal(report.reset.count, 1)
-    assert.deepEqual((await events()).map(row => row.event), ['start', 'prepare', 'reset', 'stop'])
+    const rows = await events()
+    assert.deepEqual(rows.map(row => row.event), ['start', 'prepare', 'reset', 'stop'])
+    assert.equal(rows[0].sessionEnv, false)
+    assert.equal(rows[1].caseName, file + ' > creates the first order')
   })
 
-  test('a failed reset retires the worker', async t => {
+  test('a failed reset stops and retires the worker', async t => {
     const { env, events } = await scenario(t)
     passed(await tap(runArgs(fixtures('recovery')), env))
-    const starts = (await events()).filter(row => row.event === 'start')
+    const rows = await events()
+    assert.deepEqual(rows.map(row => row.event), ['start', 'prepare', 'reset', 'stop', 'start', 'prepare', 'reset', 'stop'])
+    const starts = rows.filter(row => row.event === 'start')
     assert.equal(starts.length, 2)
     assert.notEqual(starts[0].workerId, starts[1].workerId)
   })
@@ -136,7 +141,7 @@ describe('runwarm tap plugin', { skip }, () => {
   test('a disconnected client releases the slot and forces a fresh worker', async t => {
     const { env, events } = await scenario(t)
     passed(await tap(runArgs(fixtures('disconnect')), env))
-    assert.deepEqual((await events()).map(row => row.event), ['start', 'prepare', 'start', 'prepare', 'reset', 'stop'])
+    assert.deepEqual((await events()).map(row => row.event), ['start', 'prepare', 'stop', 'start', 'prepare', 'reset', 'stop'])
   })
 
   test('a worker that dies during a case is replaced', async t => {
@@ -168,6 +173,24 @@ describe('runwarm tap plugin', { skip }, () => {
     passed(await tap(runArgs([file], { profile }), env))
   })
 
+  test('a hook that exceeds app-timeout discards its worker', async t => {
+    const { env } = await scenario(t)
+    const profile = await source('slow-profile.js', `
+      import { setTimeout } from 'node:timers/promises'
+      export default {
+        async start() {
+          await setTimeout(10_000)
+          return { url: 'http://127.0.0.1:1' }
+        },
+        reset() {},
+        stop() {},
+      }
+    `)
+    const startedAt = performance.now()
+    failed(await tap(runArgs([await passingCase()], { profile, extra: ['--app-timeout=1'] }), env), /Worker timeout during prepare/)
+    assert.ok(performance.now() - startedAt < 9_000, 'the run waited for the slow start')
+  })
+
   test('a missing profile fails the run', async t => {
     const { env } = await scenario(t)
     failed(await tap(runArgs([await passingCase()], { profile: 'cases/nope.js' }), env), /app-profile not found/)
@@ -188,6 +211,11 @@ describe('runwarm tap plugin', { skip }, () => {
   test('an invalid worker count fails the run', async t => {
     const { env } = await scenario(t)
     failed(await tap(runArgs([await passingCase()], { workers: 0 }), env), /app-workers must be a positive integer/)
+  })
+
+  test('an invalid timeout fails the run', async t => {
+    const { env } = await scenario(t)
+    failed(await tap(runArgs([await passingCase()], { extra: ['--app-timeout=0'] }), env), /app-timeout must be a positive number/)
   })
 
   test('t.withApp without a profile explains how to configure it', async t => {

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-RunWarm is in alpha. Security fixes are made on the default branch and included in the next release.
+Only the latest release on npm receives security fixes. Fixes are made on the default branch and published in the next release.
 
 ## Reporting a vulnerability
 

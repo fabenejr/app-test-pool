@@ -29,7 +29,7 @@ When integration tests start the same app in every file, they repeat the work of
 
 ## Quick start
 
-RunWarm needs Node.js 22.12.0 or later and node-tap 21.8.1 or later. Install it from npm. Until the first stable version, this installs the latest alpha.
+RunWarm needs Node.js 22.12.0 or later and node-tap 21.8.1 or later. Install it from npm.
 
 ```sh
 npm install --save-dev runwarm
@@ -166,7 +166,7 @@ npm run --silent benchmark -- --framework fastify --bootstrap-ms 0
 
 ## Status and roadmap
 
-RunWarm is an early alpha. The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
+RunWarm is at version 0.x: until 1.0.0, a minor version can still change options or profile hook behavior, and the [changelog](CHANGELOG.md) marks each such change. The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
 
 - Measure a real CI suite with a database-backed profile and background jobs.
 - Collect application coverage and track changed files for `tap --changed`.

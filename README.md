@@ -152,6 +152,31 @@ npm run --silent benchmark -- --framework nestjs --files 6 --bootstrap-ms 0 --re
 npm run --silent benchmark -- --framework nestjs --files 30 --bootstrap-ms 0 --resources
 ```
 
+### Stress benchmark with 10, 100 and 1,000 files
+
+The stress suite puts one NestJS case in each TAP file. The cold baseline starts a fresh application for every case. RunWarm reuses a pool of up to eight application workers. In both modes, node-tap still launches one test process per file and runs up to eight files concurrently. Each workload measures both modes on the same GitHub Actions runner without a simulated startup delay.
+
+![Wall time, CPU time and sampled peak memory for 10, 100 and 1,000 TAP files. RunWarm reduces time and CPU as the suite grows. Peak memory stays close across the two modes.](docs/assets/benchmark-stress.png)
+
+Each cell shows **new app per case / RunWarm pool**.
+
+| Test files | Rounds | App starts | Wall time | CPU time | Peak memory (PSS) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 3 | 10 / 4 | 5.49 / 4.82 s | 17.64 / 14.81 s | 1,811 / 1,722 MiB |
+| 100 | 3 | 100 / 8 | 50.98 / 38.30 s | 169.84 / 126.31 s | 1,894 / 1,897 MiB |
+| 1,000 | 1 | 1,000 / 6 | 402.52 / 298.34 s | 1347.21 / 982.93 s | 1,932 / 1,992 MiB |
+
+At 1,000 files, RunWarm used 25.9% less wall time and 27.0% less CPU time. The sampled memory peak was 3.1% higher. The wall-time saving grew from 0.67 seconds at 10 files to 104.18 seconds at 1,000 files, and both modes stayed near 2 GiB of peak memory with concurrency capped at eight TAP jobs. [Stress benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47520278048)
+
+Run one workload locally on Linux.
+
+```sh
+npm run --silent benchmark -- --framework nestjs --files 1000 --cases 1 --rounds 1 \
+  --jobs 8 --workers 8 --bootstrap-ms 0 --mode per-case --mode pooled --resources --timeout-seconds 900
+```
+
+Use **Application pool benchmark → Run workflow → stress** to run all three workloads on GitHub Actions. The 10- and 100-file results report the median of three rounds. The 1,000-file result records one round. Each job saves its JSON report as an artifact.
+
 For an existing suite, pass `--metrics` before the `--` separator. The CLI writes one line starting with `app-test-pool metrics: ` to stderr after shutdown. The JSON report includes total duration, workers started, completed bootstrap hooks, time waiting to acquire a slot, reset round-trip time and the highest peak RSS reported by any individual application process. The local baselines include the TAP test process in their RSS because they start the application in that process. Compare the figures as per-process measurements. The workflow saves a benchmark report for Linux and Windows.
 
 ## Contributing

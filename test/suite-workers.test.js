@@ -80,3 +80,15 @@ test('a failed reset retires the process before the next suite', async t => {
   assert.equal(result.workersStarted, 2)
   assert.equal(result.filesCompleted, 2)
 })
+
+test('a crashed worker is replaced for the queued suites', async t => {
+  const { createSuite, run } = await setup(t)
+  await createSuite('profile.mjs', 'export { default } from ' + JSON.stringify(fastifyProfile.href))
+  await createSuite('crash.mjs', 'export default () => process.exit(7)')
+  await createSuite('safe.mjs', "export default t => t.pass('replacement ran')")
+  const result = await run(['crash.mjs', 'safe.mjs'], { failure: true })
+  assert.match(result.stdout, /Suite worker exited with status [0-9]+: crash[.]mjs/)
+  assert.match(result.stdout, /replacement ran/)
+  assert.equal(result.workersStarted, 2)
+  assert.equal(result.filesCompleted, 1)
+})

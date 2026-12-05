@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import t from 'tap'
-import { withApp } from 'app-test-pool'
+import { withApp } from 'runwarm'
 
 export async function runFile(fileIndex) {
   const mode = process.env.BENCHMARK_MODE

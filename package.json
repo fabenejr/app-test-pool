@@ -1,16 +1,16 @@
 {
-  "name": "app-test-pool",
+  "name": "runwarm",
   "version": "0.1.0-alpha.0",
   "license": "MIT",
   "author": "Paulo Fabene",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fabenejr/app-test-pool.git"
+    "url": "git+https://github.com/fabenejr/runwarm.git"
   },
   "bugs": {
-    "url": "https://github.com/fabenejr/app-test-pool/issues"
+    "url": "https://github.com/fabenejr/runwarm/issues"
   },
-  "homepage": "https://github.com/fabenejr/app-test-pool#readme",
+  "homepage": "https://github.com/fabenejr/runwarm#readme",
   "files": [
     "bin",
     "src"
@@ -22,7 +22,7 @@
   },
   "exports": "./src/client.js",
   "bin": {
-    "app-test-pool": "./bin/run.js"
+    "runwarm": "./bin/run.js"
   },
   "scripts": {
     "test": "node --test test/acceptance.test.js",

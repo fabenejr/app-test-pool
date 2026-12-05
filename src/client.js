@@ -12,7 +12,7 @@ export function defineAppProfile(profile) {
 export async function withApp(caseName, run) {
   const port = Number(process.env.APP_TEST_POOL_PORT)
   const token = process.env.APP_TEST_POOL_TOKEN
-  if (!port || !token) throw new Error('Run the suite with app-test-pool')
+  if (!port || !token) throw new Error('Run the suite with runwarm')
   const socket = connect(port, '127.0.0.1')
   try {
     await once(socket, 'connect')

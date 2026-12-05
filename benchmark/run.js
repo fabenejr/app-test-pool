@@ -92,7 +92,7 @@ async function measure(cwd, files, mode) {
 
 const cwd = await mkdtemp(fileURLToPath(new URL('../.benchmark-', import.meta.url)))
 try {
-  await writeFile(join(cwd, 'package.json'), '{"name":"app-test-pool-benchmark","private":true}\n')
+  await writeFile(join(cwd, 'package.json'), '{"name":"runwarm-benchmark","private":true}\n')
   const files = Array.from({ length: settings.files }, (_, index) => 'order-' + index + '.test.mjs')
   await Promise.all(files.map((file, index) => writeFile(join(cwd, file),
     'import { runFile } from ' + JSON.stringify(caseModule) + '\nawait runFile(' + index + ')\n')))

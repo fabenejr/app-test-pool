@@ -1,4 +1,4 @@
-import { withApp } from 'app-test-pool'
+import { withApp } from 'runwarm'
 
 await withApp('abandoned client', async ({ workerId }) => {
   await new Promise((resolve, reject) => {

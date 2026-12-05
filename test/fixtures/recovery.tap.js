@@ -1,5 +1,5 @@
 import t from 'tap'
-import { withApp } from 'app-test-pool'
+import { withApp } from 'runwarm'
 import { checkOrders } from './orders.js'
 
 await t.test('callback and reset failures remain visible', async t => {

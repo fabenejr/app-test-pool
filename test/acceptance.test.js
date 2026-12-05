@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const exec = promisify(execFile)
 async function runSuite(t, framework, workers, files, { collectMetrics = false } = {}) {
-  const dir = await mkdtemp(join(tmpdir(), 'app-test-pool-'))
+  const dir = await mkdtemp(join(tmpdir(), 'runwarm-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const log = join(dir, 'events.jsonl')
   const env = { ...process.env, FIXTURE_FRAMEWORK: framework, FIXTURE_LOG: log }

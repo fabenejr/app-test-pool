@@ -123,6 +123,35 @@ npm run --silent benchmark -- --framework nestjs --bootstrap-ms 0
 
 Use `--bootstrap-ms 150` to add a fixed startup delay. The benchmark rotates the order of the modes across rounds and emits JSON with each run and a summary. Each run checks the bootstrap and reset counts. Wall time includes launching the runner, running the tests and shutting down the applications.
 
+### Scaling and resource use
+
+The Linux scaling run compares six and 30 files at four cases per file, yielding 24 and 120 cases. It keeps TAP concurrency, the worker limit and startup settings fixed. Changing the file count matters because the per-file baseline already amortizes startup across cases in a single file.
+
+![Percentage change from the per-file baseline for wall time, CPU time and peak memory at 24 and 120 cases. The pool saves more time and CPU at 120 cases and uses more peak memory in both workloads.](docs/assets/benchmark-scaling-resources.png)
+
+Each cell shows **per-file bootstrap / RunWarm pool**. The measurements are medians of three rounds.
+
+| Framework | Cases | Wall time | CPU time | Peak memory |
+| --- | ---: | ---: | ---: | ---: |
+| Fastify | 24 | 3.59 / 3.46 s | 8.18 / 7.71 s | 559 / 621 MiB |
+| Fastify | 120 | 15.62 / 13.83 s | 37.68 / 32.98 s | 600 / 639 MiB |
+| Express | 24 | 4.42 / 4.36 s | 9.88 / 9.57 s | 538 / 602 MiB |
+| Express | 120 | 19.18 / 18.12 s | 45.77 / 42.72 s | 577 / 630 MiB |
+| NestJS | 24 | 4.95 / 4.28 s | 11.45 / 9.72 s | 639 / 645 MiB |
+| NestJS | 120 | 21.88 / 17.09 s | 53.62 / 41.25 s | 652 / 672 MiB |
+
+At 120 cases, the pool reduced median wall time by 5.5% to 21.9% and CPU time by 6.7% to 23.1%, while the sampled memory peak rose by 3.1% to 9.2%. The per-file mode started 30 applications and the pool started two. These fixtures use in-memory state. Connection pools, background jobs and project-specific cleanup can change the trade-off. [Scaling benchmark reports](https://github.com/fabenejr/runwarm/actions/runs/47519610512)
+
+- **CPU time** is the user plus system CPU time reported by GNU `time` for the command and its reaped descendants. Parallel work can accumulate more CPU seconds than wall-clock seconds.
+- **Peak memory** is the largest sampled sum of proportional set size (PSS) across the process tree, including the TAP runner, test processes, coordinator and application workers. PSS gives each process a proportional share of shared pages. The 100 ms sampling interval may miss short spikes. [Linux procfs documentation](https://docs.kernel.org/filesystems/proc.html)
+
+To reproduce the scaling run on Linux with procps, GNU `time` and GNU `timeout` installed, select a framework and run both workloads.
+
+```sh
+npm run --silent benchmark -- --framework nestjs --files 6 --bootstrap-ms 0 --resources
+npm run --silent benchmark -- --framework nestjs --files 30 --bootstrap-ms 0 --resources
+```
+
 For an existing suite, pass `--metrics` before the `--` separator. The CLI writes one line starting with `app-test-pool metrics: ` to stderr after shutdown. The JSON report includes total duration, workers started, completed bootstrap hooks, time waiting to acquire a slot, reset round-trip time and the highest peak RSS reported by any individual application process. The local baselines include the TAP test process in their RSS because they start the application in that process. Compare the figures as per-process measurements. The workflow saves a benchmark report for Linux and Windows.
 
 ## Contributing

@@ -3,7 +3,7 @@
 <p align="center"><strong>A node-tap plugin that keeps your application running between integration tests.</strong></p>
 
 <p align="center">
-  <a href="package.json"><img alt="Project version" src="https://img.shields.io/github/package-json/v/fabenejr/runwarm?label=version"></a>
+  <a href="https://www.npmjs.com/package/runwarm"><img alt="npm version" src="https://img.shields.io/npm/v/runwarm?logo=npm"></a>
   <a href="https://github.com/fabenejr/runwarm/actions/workflows/acceptance.yml"><img alt="Acceptance tests status" src="https://github.com/fabenejr/runwarm/actions/workflows/acceptance.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/fabenejr/runwarm"></a>
 </p>
@@ -107,19 +107,40 @@ The runner listens on a Unix socket in a private temporary directory, or on a na
 
 ## Benchmarks
 
-The benchmark packs RunWarm, installs it in a temporary project, adds the plugin and runs the same HTTP cases with a new application per case, a new application per file and the pool.
+The benchmark packs RunWarm, installs it in a temporary project, adds the plugin and runs the same HTTP cases in three ways: a new application per case, a new application per file, and the RunWarm pool. Each case lists, creates and lists orders against a real Fastify, Express or NestJS application with no artificial startup delay.
+
+<p align="center">
+  <img alt="Wall time for 120 HTTP test cases on Linux. Fastify: 14.2 s per case, 13.8 s per file, 12.1 s pooled. Express: 13.6 s, 13.7 s, 12.9 s. NestJS: 19.8 s, 18.9 s, 15.0 s." src="docs/assets/benchmark-wall-linux.svg" width="760">
+</p>
+
+<p align="center">
+  <img alt="CPU time for 120 HTTP test cases on Linux. Fastify: 34.4 s per case, 33.4 s per file, 29.3 s pooled. Express: 33.1 s, 33.0 s, 31.0 s. NestJS: 46.3 s, 44.6 s, 34.5 s." src="docs/assets/benchmark-cpu-linux.svg" width="760">
+</p>
+
+<p align="center">
+  <img alt="Wall time for 24 HTTP test cases on Windows. Fastify: 4.1 s per case, 4.1 s per file, 3.6 s pooled. Express: 3.6 s, 3.6 s, 3.4 s. NestJS: 8.6 s, 8.0 s, 6.1 s." src="docs/assets/benchmark-wall-windows.svg" width="760">
+</p>
+
+| 120 cases on Linux | App startups | Wall time, pool vs. per file | CPU time, pool vs. per file | Peak memory of the run |
+| --- | ---: | ---: | ---: | ---: |
+| Fastify 5.12.8 | 120 / 30 / **2** | 13.8 s → **12.1 s** (−12%) | 33.4 s → **29.3 s** (−12%) | 607 → 618 MiB |
+| Express 5.3.0 | 120 / 30 / **2** | 13.7 s → **12.9 s** (−6%) | 33.0 s → **31.0 s** (−6%) | 576 → 593 MiB |
+| NestJS 11.2.12 | 120 / 30 / **2** | 18.9 s → **15.0 s** (−21%) | 44.6 s → **34.5 s** (−23%) | 639 → 629 MiB |
+
+App startups are per case / per file / pooled. Peak memory is the proportional set size (PSS) of the whole process tree. The gain grows with the cost of starting the application: NestJS, which builds a dependency injection container on every start, saves about a fifth of the run, while a minimal Express app saves little because tap still starts a process for every test file. Memory stays about the same, because the test processes dominate it. Applications that connect to databases, run migrations or warm caches at startup should save more than these minimal examples.
+
+The figures are medians of 3 rounds on GitHub Actions (`ubuntu-latest` and `windows-latest`, Node.js 24, node-tap 21.8.1) with 2 tap jobs and 2 pool workers. The raw results are in [benchmark/results](benchmark/results). Run the benchmark yourself with:
 
 ```sh
 npm run --silent benchmark -- --framework fastify --bootstrap-ms 0
 ```
 
-`--framework` accepts `fastify`, `express` and `nestjs`. `--resources` adds CPU and memory sampling on Linux with procps, GNU `time` and GNU `timeout`. Published figures will be added after the plugin has been measured on GitHub Actions.
+`--framework` accepts `fastify`, `express` and `nestjs`. `--resources` adds CPU and memory sampling on Linux with procps, GNU `time` and GNU `timeout`. `node benchmark/chart.js` draws the charts from the result files.
 
 ## Status and roadmap
 
-RunWarm is an early alpha (`0.1.0-alpha.1`). The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
+RunWarm is an early alpha. The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
 
-- Publish benchmark results for the plugin.
 - Measure a real CI suite with a database-backed profile and background jobs.
 - Collect application coverage and track changed files for `tap --changed`.
 - Evaluate multiple profiles per run.

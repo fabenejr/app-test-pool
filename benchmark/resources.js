@@ -37,7 +37,7 @@ export async function measureResources(command, args, options) {
   assert.equal(process.platform, 'linux', '--resources requires Linux, procps, GNU time and GNU timeout')
   const cpuPath = join(options.cwd, 'cpu-seconds.txt')
   const execution = exec('/usr/bin/timeout', [
-    '--kill-after=5s', '120s', '/usr/bin/time', '--format=%U %S', '--output=' + cpuPath,
+    '--kill-after=5s', (options.timeout / 1000) + 's', '/usr/bin/time', '--format=%U %S', '--output=' + cpuPath,
     '--', command, ...args,
   ], { ...options, env: { ...options.env, LC_ALL: 'C' }, timeout: 0 })
 

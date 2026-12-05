@@ -3,12 +3,24 @@ name: Application pool benchmark
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        description: Benchmark workload
+        default: standard
+        options: [standard, stress]
+      framework:
+        type: choice
+        description: Framework for the stress suite
+        default: nestjs
+        options: [fastify, express, nestjs]
 
 permissions:
   contents: read
 
 jobs:
   benchmark:
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'standard'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -43,4 +55,43 @@ jobs:
         with:
           name: benchmark-${{ matrix.os }}-${{ matrix.framework }}
           path: benchmark*-results.json
+          if-no-files-found: error
+
+  stress:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'stress'
+    name: Stress benchmark (${{ matrix.files }} files)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - files: 10
+            rounds: 3
+          - files: 100
+            rounds: 3
+          - files: 1000
+            rounds: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - name: Compare an application per test with eight pooled workers
+        env:
+          BENCHMARK_FRAMEWORK: ${{ inputs.framework }}
+          BENCHMARK_FILES: ${{ matrix.files }}
+          BENCHMARK_ROUNDS: ${{ matrix.rounds }}
+        run: |
+          node benchmark/run.js --framework "$BENCHMARK_FRAMEWORK" --files "$BENCHMARK_FILES" \
+            --cases 1 --rounds "$BENCHMARK_ROUNDS" --jobs 8 --workers 8 --bootstrap-ms 0 \
+            --mode per-case --mode pooled --resources --timeout-seconds 900 > benchmark-stress.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: benchmark-stress-${{ inputs.framework }}-${{ matrix.files }}
+          path: benchmark-stress.json
           if-no-files-found: error

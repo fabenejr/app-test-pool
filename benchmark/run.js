@@ -9,20 +9,29 @@ import { getBenchmarkFramework } from './frameworks.js'
 import { measureResources } from './resources.js'
 
 const exec = promisify(execFile)
+const supportedModes = ['per-case', 'per-file', 'pooled']
 const { values } = parseArgs({
   options: {
     framework: { type: 'string', default: 'fastify' },
     resources: { type: 'boolean', default: false },
+    mode: { type: 'string', multiple: true, default: supportedModes },
     files: { type: 'string', default: '6' },
     cases: { type: 'string', default: '4' },
     rounds: { type: 'string', default: '3' },
     jobs: { type: 'string', default: '2' },
     workers: { type: 'string', default: '2' },
     'bootstrap-ms': { type: 'string', default: '150' },
+    'timeout-seconds': { type: 'string', default: '120' },
   },
 })
-const { framework: frameworkId, resources: collectResources, ...numericOptions } = values
+const { framework: frameworkId, resources: collectResources, mode: requestedModes, ...numericOptions } = values
 if (collectResources && process.platform !== 'linux') throw new Error('--resources requires Linux')
+for (const mode of requestedModes) {
+  if (!supportedModes.includes(mode)) {
+    throw new Error('Unknown benchmark mode: ' + mode + '. Expected ' + supportedModes.join(', '))
+  }
+}
+const modes = [...new Set(requestedModes)]
 const framework = getBenchmarkFramework(frameworkId)
 const settings = Object.fromEntries(Object.entries(numericOptions).map(([key, value]) => {
   const number = Number(value)
@@ -31,6 +40,8 @@ const settings = Object.fromEntries(Object.entries(numericOptions).map(([key, va
   }
   return [key, number]
 }))
+const timeout = settings['timeout-seconds'] * 1000
+if (timeout > 2_147_483_647) throw new Error('--timeout-seconds is too large')
 
 const require = createRequire(import.meta.url)
 const tapManifest = require.resolve('tap/package.json')
@@ -39,7 +50,6 @@ const poolCLI = fileURLToPath(new URL('../bin/run.js', import.meta.url))
 const profile = fileURLToPath(new URL('./profile.js', import.meta.url))
 const caseModule = new URL('./case.js', import.meta.url).href
 const metricPrefix = 'app-test-pool metrics: '
-const modes = ['per-case', 'per-file', 'pooled']
 
 function sum(samples) {
   return samples.reduce((total, sample) => total + sample, 0)
@@ -72,7 +82,7 @@ async function measure(cwd, files, mode) {
   delete env.TAP
   const startedAt = performance.now()
   const execute = collectResources ? measureResources : exec
-  const execution = await execute(process.execPath, args, { cwd, env, timeout: 120_000 }).catch(error => {
+  const execution = await execute(process.execPath, args, { cwd, env, timeout }).catch(error => {
     const details = [error.message, error.stdout, error.stderr].filter(Boolean).join('\n')
     throw new Error(framework.name + ' ' + mode + ' benchmark failed\n' + details, { cause: error })
   })

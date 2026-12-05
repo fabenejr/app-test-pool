@@ -9,12 +9,13 @@ import { getBenchmarkFramework } from './frameworks.js'
 import { measureResources } from './resources.js'
 
 const exec = promisify(execFile)
-const supportedModes = ['per-case', 'per-file', 'pooled']
+const standardModes = ['per-case', 'per-file', 'pooled']
+const supportedModes = [...standardModes, 'suite-workers']
 const { values } = parseArgs({
   options: {
     framework: { type: 'string', default: 'fastify' },
     resources: { type: 'boolean', default: false },
-    mode: { type: 'string', multiple: true, default: supportedModes },
+    mode: { type: 'string', multiple: true, default: standardModes },
     files: { type: 'string', default: '6' },
     cases: { type: 'string', default: '4' },
     rounds: { type: 'string', default: '3' },
@@ -67,8 +68,12 @@ function median(samples) {
 
 async function measure(cwd, files, mode) {
   const pooled = mode === 'pooled'
+  const grouped = mode === 'suite-workers'
   const tapArgs = ['--jobs=' + settings.jobs, '--disable-coverage', '--reporter=terse', ...files]
-  const args = pooled
+  const args = grouped
+    ? [poolCLI, '--suite-workers', '--profile', profile, '--workers', String(settings.workers), '--metrics',
+      '--', ...files.map(file => file.replace(/\.test\.mjs$/, '.suite.mjs'))]
+    : pooled
     ? [poolCLI, '--profile', profile, '--workers', String(settings.workers), '--metrics', '--', ...tapArgs]
     : [tapCLI, ...tapArgs]
   const env = {
@@ -82,20 +87,24 @@ async function measure(cwd, files, mode) {
   delete env.TAP
   const startedAt = performance.now()
   const execute = collectResources ? measureResources : exec
-  const execution = await execute(process.execPath, args, { cwd, env, timeout }).catch(error => {
+  const execution = await execute(process.execPath, args, { cwd, env, timeout, maxBuffer: 8 * 1024 * 1024 }).catch(error => {
     const details = [error.message, error.stdout, error.stderr].filter(Boolean).join('\n')
     throw new Error(framework.name + ' ' + mode + ' benchmark failed\n' + details, { cause: error })
   })
   const { stderr, wallMs = performance.now() - startedAt } = execution
-  const run = { mode, wallMs }
+  const run = { mode, wallMs, testProcesses: files.length }
   if (execution.resources) run.resources = execution.resources
-  if (pooled) {
+  if (pooled || grouped) {
     const line = stderr.split(/\r?\n/).find(line => line.startsWith(metricPrefix))
     assert.ok(line, 'Missing pool metrics')
     const metrics = JSON.parse(line.slice(metricPrefix.length))
     assert.ok(metrics.bootstrap.count >= 1 && metrics.bootstrap.count <= settings.workers)
     assert.equal(metrics.workersStarted, metrics.bootstrap.count)
-    assert.equal(metrics.queueWait.count, settings.files * settings.cases)
+    if (pooled) assert.equal(metrics.queueWait.count, settings.files * settings.cases)
+    if (grouped) {
+      assert.equal(metrics.filesCompleted, settings.files)
+      run.testProcesses = metrics.workersStarted
+    }
     assert.equal(metrics.reset.count, settings.files * settings.cases)
     return { ...run, ...metrics }
   }
@@ -118,6 +127,10 @@ try {
   const files = Array.from({ length: settings.files }, (_, index) => 'order-' + index + '.test.mjs')
   await Promise.all(files.map((file, index) => writeFile(join(cwd, file),
     'import { runFile } from ' + JSON.stringify(caseModule) + '\nawait runFile(' + index + ')\n')))
+  if (modes.includes('suite-workers')) {
+    await Promise.all(files.map(file => writeFile(join(cwd, file.replace(/\.test\.mjs$/, '.suite.mjs')),
+      'export { registerOrders as default } from ' + JSON.stringify(caseModule) + '\n')))
+  }
   const runs = []
   for (let round = 0; round < settings.rounds; round++) {
     for (let offset = 0; offset < modes.length; offset++) {
@@ -135,6 +148,7 @@ try {
       mode,
       medianWallMs: median(samples.map(run => run.wallMs)),
       medianBootstraps: median(samples.map(run => run.bootstrap.count)),
+      medianTestProcesses: median(samples.map(run => run.testProcesses)),
       medianBootstrapTotalMs: median(samples.map(run => run.bootstrap.totalMs)),
       medianQueueWaitTotalMs: mode === 'pooled' ? median(samples.map(run => run.queueWait.totalMs)) : null,
       medianResetTotalMs: median(samples.map(run => run.reset.totalMs)),

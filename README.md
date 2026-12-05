@@ -1,10 +1,35 @@
-# app-test-pool
+<h1 align="center">app-test-pool</h1>
 
-Reuse a running HTTP application across [node-tap](https://tapjs.org/) test files. Each file still runs in its own test process and owns its assertions and snapshots. The pool gives each test case exclusive access to an application worker and waits for the profile to reset it before handing it to the next case.
+<p align="center"><strong>Keep your application running between integration tests.</strong></p>
+
+<p align="center">
+  <a href="package.json"><img alt="Project version" src="https://img.shields.io/github/package-json/v/fabenejr/app-test-pool?label=version"></a>
+  <a href="https://github.com/fabenejr/app-test-pool/actions/workflows/benchmark.yml"><img alt="Benchmark CI status" src="https://github.com/fabenejr/app-test-pool/actions/workflows/benchmark.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/fabenejr/app-test-pool"></a>
+</p>
+
+<p align="center">
+  <a href="https://nodejs.org/"><img alt="Supported Node.js version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Fapp-test-pool%2Fmain%2Fpackage.json&amp;query=%24.engines.node&amp;label=Node.js&amp;logo=nodedotjs&amp;logoColor=white&amp;color=339933"></a>
+  <a href="https://tapjs.org/"><img alt="node-tap version used in tests" src="https://img.shields.io/github/package-json/dependency-version/fabenejr/app-test-pool/dev/tap?label=node-tap"></a>
+  <a href="examples/fastify/profile.js"><img alt="Fastify version used in the example" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Fapp-test-pool%2Fmain%2Fpackage-lock.json&amp;query=%24%5B%27packages%27%5D%5B%27node_modules%2Ffastify%27%5D%5B%27version%27%5D&amp;label=Fastify%20example&amp;logo=fastify&amp;logoColor=white&amp;color=222222"></a>
+  <a href="examples/https/profile.js"><img alt="selfsigned version used for TLS test certificates" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffabenejr%2Fapp-test-pool%2Fmain%2Fpackage-lock.json&amp;query=%24%5B%27packages%27%5D%5B%27node_modules%2Fselfsigned%27%5D%5B%27version%27%5D&amp;label=selfsigned&amp;color=64748b"></a>
+</p>
+
+<p align="center">
+  <img alt="Two separate test files share a running application worker. The worker's application state resets between uses." src="docs/assets/warm-worker-pool.webp" width="800">
+</p>
+
+When integration tests start the same app in every file, they repeat the work of loading routes, opening connections and preparing dependencies. **app-test-pool starts a bounded set of Node.js application workers and lends one to each test case.** The application profile restores clean state between cases while the worker stays running. node-tap still runs each test file in its own process and reports its assertions and snapshots.
+
+| <a href="https://nodejs.org/"><img src="https://nodejs.org/static/logos/nodejsHex.svg" alt="Node.js" width="46"></a> | <a href="https://tapjs.org/"><img src="https://tapjs.org/static/small-logo.png" alt="node-tap" width="60"></a> | <a href="https://fastify.dev/"><img src="https://raw.githubusercontent.com/fastify/graphics/ffb988b8d5c74737c3a540c8ab0e0912a10ac8f6/fastify-landscape-outlined.svg" alt="Fastify" width="105"></a> |
+| :---: | :---: | :---: |
+| **Node.js**<br>Runs the pool and application workers. | **node-tap**<br>Runs test files and reports results. | **Fastify**<br>Powers the example and benchmark. |
+
+Any Node.js HTTP or HTTPS application can use the same lifecycle hooks. See [Quick start](#quick-start) or [Define an application profile](#define-an-application-profile).
 
 ## Quick start
 
-Clone the repository and run the acceptance suite with Node.js 22.12 or later.
+Clone the repository and run the acceptance suite with Node.js 22.12.0 or later.
 
 ```sh
 git clone https://github.com/fabenejr/app-test-pool.git
@@ -79,6 +104,8 @@ The acceptance suite launches the node-tap CLI and checks worker PIDs, clean sta
 ## Benchmark
 
 Run the same Fastify test cases with a fresh application per case, a fresh application per file, and a shared application pool. All three modes use the same test files, TAP concurrency, HTTP requests, assertions and application profile.
+
+The [first GitHub Actions benchmark](https://github.com/fabenejr/app-test-pool/actions/runs/47514286671) ran 24 cases across six files. Reusing two workers reduced the number of app starts from six to two compared with one app per file. Median wall time went from 4.44 s to 3.95 s on Linux and from 6.08 s to 5.33 s on Windows. The fixture uses an in-memory store and a simulated 150 ms startup delay.
 
 ```sh
 npm run --silent benchmark -- --files 6 --cases 4 --rounds 3 --jobs 2 --workers 2 --bootstrap-ms 150

@@ -29,10 +29,10 @@ When integration tests start the same app in every file, they repeat the work of
 
 ## Quick start
 
-RunWarm needs Node.js 22.12.0 or later and node-tap 21.8.1 or later. Install the alpha release from npm.
+RunWarm needs Node.js 22.12.0 or later and node-tap 21.8.1 or later. Install it from npm. Until the first stable version, this installs the latest alpha.
 
 ```sh
-npm install --save-dev runwarm@alpha
+npm install --save-dev runwarm
 npx tap plugin add runwarm/plugin
 npx tap --disable-coverage --app-profile=profile.js
 ```
@@ -90,17 +90,11 @@ The HTTPS example reads PEM files from `EXAMPLE_TLS_CERT` and `EXAMPLE_TLS_KEY`.
 
 ### How the pool works
 
-```mermaid
-flowchart LR
-  subgraph Runner[tap runner]
-    Plugin[RunWarm plugin and pool coordinator]
-  end
-  Runner --> Test[Test file]
-  Test -->|Reserve and release over a local socket| Plugin
-  Plugin -->|Lifecycle commands over IPC| Worker[Application worker]
-  Test -->|HTTP or HTTPS| Worker
-  Worker --> Profile[Application profile and resources]
-```
+1. The tap runner loads the plugin, which starts the pool coordinator.
+2. Each test file reserves a worker from the coordinator over a local socket.
+3. The coordinator sends lifecycle commands to the application worker over IPC, and the worker runs your profile.
+4. The test sends HTTP or HTTPS requests straight to the application.
+5. On release, the worker resets the application and takes the next case.
 
 The runner listens on a Unix socket in a private temporary directory, or on a named pipe on Windows, with a random token for each run. Workers start on demand and callers queue in arrival order when all are busy. Test requests go directly to the application. If preparation or reset fails, or the client disconnects during a reservation, the coordinator discards the affected worker. Lifecycle commands time out after 30 seconds.
 
@@ -123,7 +117,7 @@ npm run --silent benchmark -- --framework fastify --bootstrap-ms 0
 
 ## Status and roadmap
 
-RunWarm is an early alpha (`0.1.0-alpha.0`). The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
+RunWarm is an early alpha (`0.1.0-alpha.1`). The acceptance suite installs the package as a user would and covers reuse and reset, concurrent reservations, failing profiles, crashed workers, disconnected clients and interrupted runs.
 
 - Publish benchmark results for the plugin.
 - Measure a real CI suite with a database-backed profile and background jobs.

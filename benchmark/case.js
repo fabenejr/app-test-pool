@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import t from 'tap'
 import { withApp } from 'runwarm'
 
-export async function registerOrders(suite, { withApp }) {
+async function registerOrders(suite, { withApp }) {
   const cases = Number(process.env.BENCHMARK_CASES)
   for (let index = 1; index <= cases; index++) {
     await suite.test('order ' + index, async test => {

@@ -1,7 +1,8 @@
 import { defineAppProfile } from './client.js'
 
 const [profileURL, workerId, metricsFlag] = process.argv.slice(2)
-const profile = defineAppProfile((await import(profileURL)).default)
+// Loaded on first use so that import and validation errors reach the test.
+let profile
 const context = { workerId }
 let app
 
@@ -15,6 +16,7 @@ process.on('message', async ({ action, caseName }) => {
 
   try {
     if (action === 'prepare') {
+      profile ??= defineAppProfile((await import(profileURL)).default)
       if (!app) {
         const startedAt = metricsFlag && performance.now()
         app = await profile.start(context)

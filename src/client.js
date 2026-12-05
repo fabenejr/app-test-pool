@@ -10,10 +10,12 @@ export function defineAppProfile(profile) {
 }
 
 export async function withApp(caseName, run) {
-  const port = Number(process.env.APP_TEST_POOL_PORT)
-  const token = process.env.APP_TEST_POOL_TOKEN
-  if (!port || !token) throw new Error('Run the suite with runwarm')
-  const socket = connect(port, '127.0.0.1')
+  const path = process.env.RUNWARM_SOCKET
+  const token = process.env.RUNWARM_TOKEN
+  if (!path || !token) {
+    throw new Error('RunWarm is not running. Add the runwarm/plugin tap plugin and set app-profile')
+  }
+  const socket = connect(path)
   try {
     await once(socket, 'connect')
     const stream = messages(socket)

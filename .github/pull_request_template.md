@@ -8,4 +8,4 @@
 
 ## Impact on users
 
-<!-- Describe any changes to the CLI, profile hooks, or setup instructions. -->
+<!-- Describe any changes to the plugin options, profile hooks, or setup instructions. -->

@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs, promisify } from 'node:util'
+
+const exec = promisify(execFile)
+const { values } = parseArgs({
+  options: {
+    files: { type: 'string', default: '6' },
+    cases: { type: 'string', default: '4' },
+    rounds: { type: 'string', default: '3' },
+    jobs: { type: 'string', default: '2' },
+    workers: { type: 'string', default: '2' },
+    'bootstrap-ms': { type: 'string', default: '150' },
+  },
+})
+const settings = Object.fromEntries(Object.entries(values).map(([key, value]) => {
+  const number = Number(value)
+  if (!Number.isSafeInteger(number) || number < (key === 'bootstrap-ms' ? 0 : 1)) {
+    throw new Error('Invalid --' + key + ' value: ' + value)
+  }
+  return [key, number]
+}))
+
+const require = createRequire(import.meta.url)
+const tapManifest = require.resolve('tap/package.json')
+const tapCLI = resolve(dirname(tapManifest), require(tapManifest).bin.tap)
+const poolCLI = fileURLToPath(new URL('../bin/run.js', import.meta.url))
+const profile = fileURLToPath(new URL('./profile.js', import.meta.url))
+const caseModule = new URL('./case.js', import.meta.url).href
+const metricPrefix = 'app-test-pool metrics: '
+const modes = ['per-case', 'per-file', 'pooled']
+
+function sum(samples) {
+  return samples.reduce((total, sample) => total + sample, 0)
+}
+
+function summarize(samples) {
+  return { count: samples.length, totalMs: sum(samples), maxMs: Math.max(0, ...samples) }
+}
+
+function median(samples) {
+  const sorted = samples.toSorted((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+
+async function measure(cwd, files, mode) {
+  const pooled = mode === 'pooled'
+  const tapArgs = ['--jobs=' + settings.jobs, '--disable-coverage', '--reporter=terse', ...files]
+  const args = pooled
+    ? [poolCLI, '--profile', profile, '--workers', String(settings.workers), '--metrics', '--', ...tapArgs]
+    : [tapCLI, ...tapArgs]
+  const env = {
+    ...process.env,
+    BENCHMARK_MODE: mode,
+    BENCHMARK_CASES: String(settings.cases),
+    BENCHMARK_BOOTSTRAP_MS: String(settings['bootstrap-ms']),
+  }
+  delete env.NODE_TEST_CONTEXT
+  delete env.TAP
+  const startedAt = performance.now()
+  const { stderr } = await exec(process.execPath, args, { cwd, env, timeout: 120_000 }).catch(error => {
+    throw new Error(mode + ' benchmark failed\n' + error.stdout + '\n' + error.stderr, { cause: error })
+  })
+  const wallMs = performance.now() - startedAt
+  if (pooled) {
+    const line = stderr.split(/\r?\n/).find(line => line.startsWith(metricPrefix))
+    assert.ok(line, 'Missing pool metrics')
+    const metrics = JSON.parse(line.slice(metricPrefix.length))
+    assert.ok(metrics.bootstrap.count >= 1 && metrics.bootstrap.count <= settings.workers)
+    assert.equal(metrics.workersStarted, metrics.bootstrap.count)
+    assert.equal(metrics.queueWait.count, settings.files * settings.cases)
+    assert.equal(metrics.reset.count, settings.files * settings.cases)
+    return { mode, wallMs, ...metrics }
+  }
+
+  const samples = await Promise.all(files.map(async (_, index) =>
+    JSON.parse(await readFile(join(cwd, 'sample-' + index + '.json'), 'utf8'))))
+  const bootstrap = summarize(samples.flatMap(sample => sample.bootstrap))
+  const reset = summarize(samples.flatMap(sample => sample.reset))
+  assert.equal(bootstrap.count, mode === 'per-file' ? settings.files : settings.files * settings.cases)
+  assert.equal(reset.count, settings.files * settings.cases)
+  return {
+    mode, wallMs, bootstrap, reset,
+    maxAppProcessRssKiB: Math.max(...samples.map(sample => sample.maxAppProcessRssKiB)),
+  }
+}
+
+const cwd = await mkdtemp(fileURLToPath(new URL('../.benchmark-', import.meta.url)))
+try {
+  await writeFile(join(cwd, 'package.json'), '{"name":"app-test-pool-benchmark","private":true}\n')
+  const files = Array.from({ length: settings.files }, (_, index) => 'order-' + index + '.test.mjs')
+  await Promise.all(files.map((file, index) => writeFile(join(cwd, file),
+    'import { runFile } from ' + JSON.stringify(caseModule) + '\nawait runFile(' + index + ')\n')))
+  const runs = []
+  for (let round = 0; round < settings.rounds; round++) {
+    for (let offset = 0; offset < modes.length; offset++) {
+      const mode = modes[(round + offset) % modes.length]
+      runs.push({ round: round + 1, ...await measure(cwd, files, mode) })
+    }
+  }
+  const summary = modes.map(mode => {
+    const samples = runs.filter(run => run.mode === mode)
+    return {
+      mode,
+      medianWallMs: median(samples.map(run => run.wallMs)),
+      medianBootstraps: median(samples.map(run => run.bootstrap.count)),
+      medianBootstrapTotalMs: median(samples.map(run => run.bootstrap.totalMs)),
+      medianQueueWaitTotalMs: mode === 'pooled' ? median(samples.map(run => run.queueWait.totalMs)) : null,
+      medianResetTotalMs: median(samples.map(run => run.reset.totalMs)),
+      maxAppProcessRssKiB: Math.max(...samples.map(run => run.maxAppProcessRssKiB)),
+    }
+  })
+  console.log(JSON.stringify({
+    settings, node: process.version, tap: require(tapManifest).version, platform: process.platform, summary, runs,
+  }, null, 2))
+} finally {
+  await rm(cwd, { recursive: true, force: true })
+}

@@ -76,6 +76,18 @@ The acceptance suite launches the node-tap CLI and checks worker PIDs, clean sta
 - Exercise a database-backed profile with background jobs, including recovery after a worker exits abruptly.
 - Integrate application coverage and changed-file tracking. Evaluate multiple profiles per run and in-process access against concrete test suites.
 
+## Benchmark
+
+Run the same Fastify test cases with a fresh application per case, a fresh application per file, and a shared application pool. All three modes use the same test files, TAP concurrency, HTTP requests, assertions and application profile.
+
+```sh
+npm run --silent benchmark -- --files 6 --cases 4 --rounds 3 --jobs 2 --workers 2 --bootstrap-ms 150
+```
+
+The fixture adds a configurable delay to model application startup. Use `--bootstrap-ms 0` to measure the fixture without that delay. The benchmark rotates the order of the modes across rounds and emits JSON with each run and a summary. Each run checks the bootstrap and reset counts. Wall time includes launching the runner, running the tests and shutting down the applications.
+
+For an existing suite, pass `--metrics` before the `--` separator. The CLI writes one line starting with `app-test-pool metrics: ` to stderr after shutdown. The JSON report includes total duration, workers started, completed bootstrap hooks, time waiting to acquire a slot, reset round-trip time and the highest peak RSS reported by any individual application process. The local baselines include the TAP test process in their RSS because they start the application in that process. Compare the figures as per-process measurements. The workflow saves a benchmark report for Linux and Windows.
+
 ## Contributing
 
 See the [contributing guide](CONTRIBUTING.md) for the development setup and commit conventions.

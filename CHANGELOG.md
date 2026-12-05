@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-alpha.1
+
+- Documentation only: the npm page now shows the npm install instructions and describes how the pool works without a Mermaid diagram.
+
 ## 0.1.0-alpha.0
 
 First pre-release.

@@ -28,6 +28,13 @@ jobs:
       - run: npm test
       - name: Publish with provenance
         run: |
+          # npm shows the README of "latest", so pre-releases take that tag until a stable version exists.
           tag=latest
-          case "$(node -p "require('./package.json').version")" in *-*) tag=alpha ;; esac
+          case "$(node -p "require('./package.json').version")" in
+            *-*)
+              versions=$(npm view runwarm versions --json)
+              if node -e 'process.exit([].concat(JSON.parse(process.argv[1])).some(v => !v.includes("-")) ? 0 : 1)' "$versions"; then
+                tag=alpha
+              fi ;;
+          esac
           npx --yes --package npm@11.19.1 -- npm publish --access public --provenance --tag "$tag"

@@ -4,8 +4,8 @@ import { randomBytes } from 'node:crypto'
 import { Pool } from './pool.js'
 import { messages, receive, send } from './protocol.js'
 
-export async function startCoordinator(profileURL, size) {
-  const pool = new Pool(profileURL, size)
+export async function startCoordinator(profileURL, size, metrics) {
+  const pool = new Pool(profileURL, size, metrics)
   const token = randomBytes(32).toString('hex')
   const sessions = new Set()
   const sockets = new Set()
@@ -26,14 +26,21 @@ export async function startCoordinator(profileURL, size) {
         throw new Error('Invalid test case name')
       }
       socket.setTimeout(0)
+      const queuedAt = metrics && performance.now()
       slot = await pool.acquire(controller.signal)
+      metrics?.record('queueWait', performance.now() - queuedAt)
       controller.signal.throwIfAborted()
       const app = await pool.prepare(slot, hello.caseName)
       controller.signal.throwIfAborted()
       send(socket, app)
       const request = await receive(stream)
       if (request.release !== true) throw new Error('Expected release')
-      await slot.worker.command('reset', hello.caseName)
+      const resetAt = metrics && performance.now()
+      try {
+        await slot.worker.command('reset', hello.caseName)
+      } finally {
+        metrics?.record('reset', performance.now() - resetAt)
+      }
       send(socket, { ok: true })
     } catch (error) {
       if (slot?.worker) {

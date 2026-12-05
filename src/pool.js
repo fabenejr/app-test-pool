@@ -1,12 +1,15 @@
 import { fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
-function startWorker(profileURL) {
+function startWorker(profileURL, metrics) {
   const workerId = randomUUID()
-  const child = fork(new URL('./worker.js', import.meta.url), [profileURL, workerId], {
+  const args = [profileURL, workerId]
+  if (metrics) args.push('--metrics')
+  const child = fork(new URL('./worker.js', import.meta.url), args, {
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     execArgv: [],
   })
+  if (metrics) child.once('spawn', () => metrics.workerStarted())
   let dead = false
   const closed = new Promise(resolve => child.once('close', () => { dead = true; resolve() }))
   // Async fork failures are also reported to any pending command.
@@ -23,7 +26,10 @@ function startWorker(profileURL) {
         if (error) reject(error)
         else resolve(value)
       }
-      const onMessage = message => finish(message.error ? new Error(message.error) : null, message)
+      const onMessage = ({ metrics: sample, ...message }) => {
+        if (sample) metrics?.observeWorker(sample)
+        finish(message.error ? new Error(message.error) : null, message)
+      }
       const onExit = () => finish(new Error('Worker exited during ' + action))
       const onError = error => finish(error)
       const timer = setTimeout(() => finish(new Error('Worker timeout during ' + action)), 30_000)
@@ -43,8 +49,9 @@ function startWorker(profileURL) {
 }
 
 export class Pool {
-  constructor(profileURL, size) {
+  constructor(profileURL, size, metrics) {
     this.profileURL = profileURL
+    this.metrics = metrics
     this.slots = Array.from({ length: size }, () => ({ busy: false, worker: null }))
     this.waiters = []
     this.closing = false
@@ -71,7 +78,7 @@ export class Pool {
   }
 
   async prepare(slot, caseName) {
-    if (!slot.worker?.alive) slot.worker = startWorker(this.profileURL)
+    if (!slot.worker?.alive) slot.worker = startWorker(this.profileURL, this.metrics)
     return slot.worker.command('prepare', caseName)
   }
 

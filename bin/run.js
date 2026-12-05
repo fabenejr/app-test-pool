@@ -6,21 +6,28 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { startCoordinator } from '../src/coordinator.js'
+import { createRunMetrics } from '../src/metrics.js'
 
 async function main(args) {
   const separator = args.indexOf('--')
   const { values } = parseArgs({
     args: separator < 0 ? args : args.slice(0, separator),
-    options: { profile: { type: 'string' }, workers: { type: 'string', default: '1' }, help: { type: 'boolean' } },
+    options: {
+      profile: { type: 'string' },
+      workers: { type: 'string', default: '1' },
+      metrics: { type: 'boolean' },
+      help: { type: 'boolean' },
+    },
   })
-  const usage = 'Usage: app-test-pool --profile ./profile.js [--workers 2] -- [tap arguments]'
+  const usage = 'Usage: app-test-pool --profile ./profile.js [--workers 2] [--metrics] -- [tap arguments]'
   if (values.help) { console.log(usage); return 0 }
   const size = Number(values.workers)
   if (!values.profile || !Number.isSafeInteger(size) || size < 1) throw new Error(usage)
   const require = createRequire(import.meta.url)
   const tapManifest = require.resolve('tap/package.json', { paths: [process.cwd(), import.meta.dirname] })
   const tapCLI = resolve(dirname(tapManifest), require(tapManifest).bin.tap)
-  const pool = await startCoordinator(pathToFileURL(resolve(values.profile)).href, size)
+  const metrics = values.metrics ? createRunMetrics() : undefined
+  const pool = await startCoordinator(pathToFileURL(resolve(values.profile)).href, size, metrics)
   const runner = spawn(process.execPath, [tapCLI, ...(separator < 0 ? [] : args.slice(separator + 1))], {
     stdio: 'inherit', env: { ...process.env, ...pool.env },
   })
@@ -32,9 +39,13 @@ async function main(args) {
     const [code, signal] = await once(runner, 'close')
     return code ?? (signal === 'SIGINT' ? 130 : 1)
   } finally {
-    await pool.close()
-    process.off('SIGINT', interrupt)
-    process.off('SIGTERM', terminate)
+    try {
+      await pool.close()
+    } finally {
+      process.off('SIGINT', interrupt)
+      process.off('SIGTERM', terminate)
+      if (metrics) console.error('app-test-pool metrics: ' + JSON.stringify(metrics.report()))
+    }
   }
 }
 
